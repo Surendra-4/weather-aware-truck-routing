@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 from django.http import JsonResponse
 from django.utils import timezone as dj_timezone
+from rest_framework.exceptions import Throttled
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -136,7 +137,17 @@ def health(request):
     return JsonResponse({"status": "ok", "time": _iso(now)})
 
 
-class PlanView(APIView):
+class PlannerAPIView(APIView):
+    """API view base that preserves the documented error envelope."""
+
+    def handle_exception(self, exc):
+        if isinstance(exc, Throttled):
+            retry = int(exc.wait or 60)
+            return error_response(PlannerError("rate_limited", retry_after_s=retry))
+        return super().handle_exception(exc)
+
+
+class PlanView(PlannerAPIView):
     throttle_classes = [PlanThrottle]
     throttle_scope = "plan"
 
@@ -168,7 +179,7 @@ class PlanView(APIView):
         return error_response(PlannerError("method_not_allowed"))
 
 
-class HeatmapView(APIView):
+class HeatmapView(PlannerAPIView):
     throttle_classes = [HeatmapThrottle]
     throttle_scope = "heatmap"
 
@@ -247,7 +258,7 @@ class HeatmapView(APIView):
         return error_response(PlannerError("method_not_allowed"))
 
 
-class SuggestView(APIView):
+class SuggestView(PlannerAPIView):
     throttle_classes = [SuggestThrottle]
     throttle_scope = "suggest"
 
