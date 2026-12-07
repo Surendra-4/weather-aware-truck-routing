@@ -198,7 +198,7 @@
     },
     {
       "id": "B",
-      "rank": 2,
+      "rank": 3,
       "recommended": false,
       "distance_mi": 110.0,
       "duration_s": 7920,
@@ -410,7 +410,7 @@
     },
     {
       "id": "C",
-      "rank": 3,
+      "rank": 2,
       "recommended": false,
       "distance_mi": 120.0,
       "duration_s": 8640,
@@ -424,16 +424,16 @@
       ],
       "summary": {
         "miles_by_level": {
-          "low": 110.0,
+          "low": 120.0,
           "moderate": 0.0,
           "high": 0.0,
           "severe": 0.0,
-          "no_travel": 10.0
+          "no_travel": 0.0
         },
-        "average_risk": 0.333,
-        "worst_level": "no_travel",
-        "max_wind_mph": 46.0,
-        "max_gust_mph": 48.0,
+        "average_risk": 0.0,
+        "worst_level": "low",
+        "max_wind_mph": 12.0,
+        "max_gust_mph": 14.0,
         "max_rain_in_hr": 0.0,
         "max_snow_in_hr": 0.0
       },
@@ -441,7 +441,7 @@
         {
           "level": "low",
           "from_mi": 0.0,
-          "to_mi": 110.0,
+          "to_mi": 120.0,
           "coordinates": [
             [
               0.0,
@@ -463,17 +463,6 @@
               0.875,
               0.875
             ],
-            [
-              1.1,
-              1.1
-            ]
-          ]
-        },
-        {
-          "level": "no_travel",
-          "from_mi": 110.0,
-          "to_mi": 120.0,
-          "coordinates": [
             [
               1.1,
               1.1
@@ -603,19 +592,19 @@
           "lon": 1.2,
           "eta": "2026-12-08T22:24:00Z",
           "weather": {
-            "wind_mph": 46.0,
-            "gust_mph": 48.0,
-            "effective_wind_mph": 48.0,
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
             "rain_in_hr": 0.0,
             "snow_in_hr": 0.0
           },
           "risk": {
-            "level": "no_travel",
-            "score": 4,
-            "wind_level": "no_travel",
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
             "rain_level": "low",
             "snow_level": "low",
-            "load_rule": "L2"
+            "load_rule": null
           }
         }
       ]
@@ -624,12 +613,13 @@
   "recommendation": {
     "route_id": "A",
     "status": "ok",
-    "decided_by": "average_risk",
+    "decided_by": "duration",
     "headline": "Route A is recommended",
     "reasons": [
       "Severe miles: A 0, B 0, C 0",
       "High miles: A 0, B 0, C 0",
-      "Average risk (0\u20134): A 0.00"
+      "Average risk (0\u20134): A 0.00, C 0.00",
+      "Travel time: A 2 h 00 min, C 2 h 24 min"
     ]
   },
   "heatmap": {

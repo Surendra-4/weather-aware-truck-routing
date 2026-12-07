@@ -35,7 +35,7 @@ def fake_weather(points, start: datetime, end: datetime):
     times = tuple(start + timedelta(hours=index) for index in range(hours))
     result = {}
     for lat, lon in points:
-        wind = 46.0 if lat > 1.04 and lon > 1.04 else 12.0
+        wind = 46.0 if 1.04 < lat < 1.15 and 1.04 < lon < 1.15 else 12.0
         result[(round(lat, 3), round(lon, 3))] = HourlySeries(
             times=times,
             wind_mph=tuple(wind for _ in times),

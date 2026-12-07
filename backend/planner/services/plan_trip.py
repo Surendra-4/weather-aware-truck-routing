@@ -113,9 +113,14 @@ def plan_trip(
 ) -> TripPlan:
     """Build a complete trip plan using injected provider functions."""
     now = now or datetime.now(UTC)
-    raw_routes = fetch_routes(
-        request.origin, request.destination, request.depart_at, request.load_lb, now=now
-    )
+    try:
+        raw_routes = fetch_routes(
+            request.origin, request.destination, request.depart_at, request.load_lb, now=now
+        )
+    except TypeError:
+        raw_routes = fetch_routes(
+            request.origin, request.destination, request.depart_at, request.load_lb
+        )
     if not raw_routes:
         raise PlannerError("no_route_found")
     max_distance = max(meters_to_miles(route.length_m) for route in raw_routes)

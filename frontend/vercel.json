@@ -1,0 +1,1 @@
+{"rewrites":[{"source":"/api/:path*","destination":"https://truck-weather-routing-api.vercel.app/api/:path*"}]}
