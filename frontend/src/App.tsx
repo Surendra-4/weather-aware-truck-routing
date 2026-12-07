@@ -19,7 +19,7 @@ function App() {
   const [selectedCheckpoint, setSelectedCheckpoint] = useState<Checkpoint | null>(null)
   const [hour, setHour] = useState(0)
   const controller = useRef<MapController | null>(null)
-  const { data: heatmap } = useHeatmap(plan)
+  const { data: heatmap, error: heatmapError, retry: retryHeatmap } = useHeatmap(plan)
   useEffect(() => { health().then((result) => setApiStatus(result.status)).catch(() => setApiStatus('unavailable')) }, [])
   useEffect(() => { if (plan) setSelected(plan.recommendation.route_id) }, [plan])
   useEffect(() => { if (heatmap) controller.current?.setHeatmap(heatmap) }, [heatmap])
@@ -34,7 +34,7 @@ function App() {
         <RecommendationBanner recommendation={plan.recommendation} />
         <div className="route-list">{plan.routes.map((item) => <RouteCard key={item.id} route={item} selected={item.id === selected} onClick={() => selectRoute(item.id)} />)}</div>
         {route && <CheckpointTable checkpoints={route.checkpoints} onSelect={selectCheckpoint} />}
-        <ForecastSlider hour={hour} disabled={!heatmap} onChange={(value) => { setHour(value); controller.current?.setHour(value) }} />
+        <ForecastSlider hour={hour} disabled={!heatmap && !heatmapError} error={heatmapError?.message || null} onRetry={retryHeatmap} onChange={(value) => { setHour(value); controller.current?.setHour(value) }} />
         <button className="secondary-button" onClick={() => location.reload()}>Plan another trip</button>
       </div>}
       {error && <div className="api-error" role="alert"><strong>{error.message}</strong><button onClick={() => location.reload()}>Retry</button></div>}
