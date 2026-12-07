@@ -1,0 +1,180 @@
+"""Open-Meteo hourly forecast client with relay and point caching."""
+
+from __future__ import annotations
+
+import os
+import time
+from collections.abc import Iterable
+from datetime import UTC, datetime
+
+import requests
+from django.core.cache import cache
+
+from planner.domain.constants import WEATHER_CACHE_TTL_S, WEATHER_CHUNK
+from planner.domain.models import HourlySeries
+from planner.errors import PlannerError
+
+DIRECT_BASE = "https://api.open-meteo.com"
+FORECAST_PATH = "/v1/forecast"
+WEATHER_MESSAGE = "The weather service is unavailable right now. Please try again shortly."
+RATE_MESSAGE = "The weather service is busy. Please try again shortly."
+
+
+def _hour_text(value: datetime) -> str:
+    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:00")
+
+
+def _point_key(point: tuple[float, float], start: datetime, end: datetime) -> str:
+    return f"om:{point[0]:.3f}:{point[1]:.3f}:{_hour_text(start)}:{_hour_text(end)}"
+
+
+def _params(points: list[tuple[float, float]], start: datetime, end: datetime) -> dict[str, str]:
+    return {
+        "latitude": ",".join(f"{lat:.3f}" for lat, _ in points),
+        "longitude": ",".join(f"{lon:.3f}" for _, lon in points),
+        "hourly": "wind_speed_10m,wind_gusts_10m,rain,showers,snowfall",
+        "wind_speed_unit": "mph",
+        "precipitation_unit": "inch",
+        "timeformat": "unixtime",
+        "timezone": "GMT",
+        "start_hour": _hour_text(start),
+        "end_hour": _hour_text(end),
+    }
+
+
+def _series(data: dict) -> HourlySeries:
+    hourly = data.get("hourly", {})
+    times = tuple(datetime.fromtimestamp(int(value), tz=UTC) for value in hourly.get("time", []))
+    return HourlySeries(
+        times=times,
+        wind_mph=tuple(hourly.get("wind_speed_10m", [])),
+        gust_mph=tuple(hourly.get("wind_gusts_10m", [])),
+        rain_in_hr=tuple(hourly.get("rain", [])),
+        snow_in_hr=tuple(hourly.get("snowfall", [])),
+        showers_in_hr=tuple(hourly.get("showers", [])),
+    )
+
+
+def _request(
+    method: str,
+    url: str,
+    *,
+    params: dict[str, str],
+    headers: dict[str, str],
+) -> requests.Response:
+    if method == "GET":
+        return requests.get(url, params=params, headers=headers, timeout=20)
+    return requests.post(url, data=params, headers=headers, timeout=20)
+
+
+def _decode(response: requests.Response) -> list[HourlySeries]:
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise PlannerError("weather_unavailable", WEATHER_MESSAGE) from exc
+    if isinstance(body, dict) and body.get("error"):
+        raise PlannerError("weather_unavailable", WEATHER_MESSAGE)
+    if isinstance(body, dict):
+        body = [body]
+    return [_series(item) for item in body]
+
+
+def _fetch_chunk(
+    base: str,
+    points: list[tuple[float, float]],
+    start: datetime,
+    end: datetime,
+    *,
+    relay_key: str | None,
+) -> list[HourlySeries]:
+    params = _params(points, start, end)
+    relay = base.rstrip("/") != DIRECT_BASE
+    headers = {"X-Relay-Key": relay_key} if relay and relay_key else {}
+    url = base.rstrip("/") + FORECAST_PATH
+    try:
+        response = _request("POST", url, params=params, headers=headers)
+    except requests.Timeout as exc:
+        raise PlannerError("upstream_timeout", "A data provider took too long to answer.") from exc
+    except requests.RequestException as exc:
+        if relay:
+            try:
+                response = _request("POST", DIRECT_BASE + FORECAST_PATH, params=params, headers={})
+            except requests.RequestException as retry_exc:
+                raise PlannerError("weather_unavailable", WEATHER_MESSAGE) from retry_exc
+        else:
+            raise PlannerError("weather_unavailable", WEATHER_MESSAGE) from exc
+
+    if response.status_code == 429:
+        try:
+            retry = int(response.headers.get("Retry-After", "60"))
+        except (TypeError, ValueError):
+            retry = 60
+        if retry > 3:
+            raise PlannerError("weather_rate_limited", RATE_MESSAGE, retry)
+        time.sleep(retry)
+        try:
+            response = _request("POST", url, params=params, headers=headers)
+        except requests.RequestException as exc:
+            raise PlannerError("weather_rate_limited", RATE_MESSAGE, retry) from exc
+
+    if response.status_code in {403, 500, 502, 503, 504} and relay:
+        try:
+            response = _request("POST", DIRECT_BASE + FORECAST_PATH, params=params, headers={})
+        except requests.RequestException as exc:
+            raise PlannerError("weather_unavailable", WEATHER_MESSAGE) from exc
+
+    if response.status_code == 400:
+        if len(points) > 100:
+            values: list[HourlySeries] = []
+            for index in range(0, len(points), 100):
+                values.extend(
+                    _fetch_chunk(
+                        base,
+                        points[index : index + 100],
+                        start,
+                        end,
+                        relay_key=relay_key,
+                    )
+                )
+            return values
+        try:
+            response = _request("GET", url, params=params, headers=headers)
+        except requests.RequestException as exc:
+            raise PlannerError("weather_unavailable", WEATHER_MESSAGE) from exc
+
+    if response.status_code != 200:
+        raise PlannerError("weather_unavailable", WEATHER_MESSAGE)
+    return _decode(response)
+
+
+def fetch_hourly(
+    points: Iterable[tuple[float, float]],
+    start: datetime,
+    end: datetime,
+    *,
+    base_url: str | None = None,
+    relay_key: str | None = None,
+) -> dict[tuple[float, float], HourlySeries]:
+    """Fetch hourly weather for unique points, consulting successful cache entries."""
+    base = base_url or os.getenv("OPEN_METEO_BASE_URL") or DIRECT_BASE
+    key = relay_key if relay_key is not None else os.getenv("WEATHER_RELAY_KEY")
+    unique = list(
+        dict.fromkeys((round(float(lat), 3), round(float(lon), 3)) for lat, lon in points)
+    )
+    result: dict[tuple[float, float], HourlySeries] = {}
+    missing: list[tuple[float, float]] = []
+    for point in unique:
+        cached = cache.get(_point_key(point, start, end))
+        if cached is None:
+            missing.append(point)
+        else:
+            result[point] = cached
+    for offset in range(0, len(missing), WEATHER_CHUNK):
+        chunk = missing[offset : offset + WEATHER_CHUNK]
+        series = _fetch_chunk(base, chunk, start, end, relay_key=key)
+        if len(series) != len(chunk):
+            raise PlannerError("weather_unavailable", WEATHER_MESSAGE)
+        for point, value in zip(chunk, series, strict=True):
+            cache.set(_point_key(point, start, end), value, WEATHER_CACHE_TTL_S)
+            result[point] = value
+    return result
