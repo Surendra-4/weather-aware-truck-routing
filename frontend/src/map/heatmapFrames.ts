@@ -1,0 +1,1 @@
+export function interpolateFrame(frames:number[][], hour:number) { if(!frames.length)return []; const h=Math.max(0,Math.min(frames[0].length-1,hour));const lo=Math.floor(h),hi=Math.ceil(h),f=h-lo;return frames.map(row=>row[lo]*(1-f)+row[hi]*f) }

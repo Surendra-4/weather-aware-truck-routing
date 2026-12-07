@@ -1,0 +1,2 @@
+import { formatSliderHour } from '../lib/format'
+export function ForecastSlider({hour,onChange,disabled=false}:{hour:number;onChange:(n:number)=>void;disabled?:boolean}){return <div className="forecast"><div className="forecast-head"><span>Forecast</span><strong>{formatSliderHour(hour)}</strong></div><input aria-label="Forecast hour" type="range" min="0" max="48" step="0.25" value={hour} disabled={disabled} onChange={e=>onChange(Number(e.target.value))}/><div className="slider-scale"><span>Departure</span><span>+48 hours</span></div></div>}
