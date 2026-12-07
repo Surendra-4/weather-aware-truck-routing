@@ -19,6 +19,13 @@ def suggest(query: str):
             headers={"User-Agent": "truck-routing-demo/1.0"},
             timeout=3,
         )
+        if response.status_code == 400:
+            response = requests.get(
+                "https://photon.komoot.io/api/",
+                params={"q": query, "limit": 6, "lang": "en"},
+                headers={"User-Agent": "truck-routing-demo/1.0"},
+                timeout=3,
+            )
         if response.status_code != 200:
             raise PlannerError("geocoding_unavailable", MESSAGE)
         features = response.json().get("features", [])
@@ -35,6 +42,12 @@ def suggest(query: str):
                 )
             )
             coords = feature.get("geometry", {}).get("coordinates", [])
+            if props.get("countrycode") and props["countrycode"].upper() not in {
+                "US",
+                "CA",
+                "MX",
+            }:
+                continue
             if label and label not in labels and len(coords) == 2:
                 labels.add(label)
                 results.append(Place(label, float(coords[1]), float(coords[0])))

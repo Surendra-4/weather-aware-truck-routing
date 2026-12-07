@@ -1,1 +1,1131 @@
-{"trip":{"origin":{"label":"Chicago, IL","lat":41.8756,"lon":-87.6244},"destination":{"label":"Denver, CO","lat":39.7392,"lon":-104.9849},"depart_at":"2026-12-08T20:00:00Z","load_lb":42000,"gross_weight_lb":77000},"sampling":{"requested_interval_mi":25,"interval_mi":25,"adjusted":false,"reason":null},"routes":[],"recommendation":{"route_id":"A","status":"ok","decided_by":"only_route","headline":"Route A is recommended","reasons":["Only one route was found."]},"heatmap":{"start":"2026-12-08T20:00:00Z","hours":48,"cell_size_m":24000,"points":[]},"warnings":[]}
+{
+  "trip": {
+    "origin": {
+      "label": "Chicago, IL",
+      "lat": 41.8756,
+      "lon": -87.6244
+    },
+    "destination": {
+      "label": "Denver, CO",
+      "lat": 39.7392,
+      "lon": -104.9849
+    },
+    "depart_at": "2026-12-08T20:00:00Z",
+    "load_lb": 42000,
+    "gross_weight_lb": 77000
+  },
+  "sampling": {
+    "requested_interval_mi": 25,
+    "interval_mi": 25,
+    "adjusted": false,
+    "reason": null
+  },
+  "routes": [
+    {
+      "id": "A",
+      "rank": 1,
+      "recommended": true,
+      "distance_mi": 100.0,
+      "duration_s": 7200,
+      "arrive_at": "2026-12-08T22:00:00Z",
+      "traffic_delay_s": 0,
+      "bbox": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "summary": {
+        "miles_by_level": {
+          "low": 100.0,
+          "moderate": 0.0,
+          "high": 0.0,
+          "severe": 0.0,
+          "no_travel": 0.0
+        },
+        "average_risk": 0.0,
+        "worst_level": "low",
+        "max_wind_mph": 12.0,
+        "max_gust_mph": 14.0,
+        "max_rain_in_hr": 0.0,
+        "max_snow_in_hr": 0.0
+      },
+      "segments": [
+        {
+          "level": "low",
+          "from_mi": 0.0,
+          "to_mi": 100.0,
+          "coordinates": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.125,
+              0.125
+            ],
+            [
+              0.375,
+              0.375
+            ],
+            [
+              0.625,
+              0.625
+            ],
+            [
+              0.875,
+              0.875
+            ],
+            [
+              1.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "checkpoints": [
+        {
+          "index": 0,
+          "mile": 0.0,
+          "lat": 0.0,
+          "lon": 0.0,
+          "eta": "2026-12-08T20:00:00Z",
+          "weather": {
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": null
+          }
+        },
+        {
+          "index": 1,
+          "mile": 25.0,
+          "lat": 0.25,
+          "lon": 0.25,
+          "eta": "2026-12-08T20:30:00Z",
+          "weather": {
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": null
+          }
+        },
+        {
+          "index": 2,
+          "mile": 50.0,
+          "lat": 0.5,
+          "lon": 0.5,
+          "eta": "2026-12-08T21:00:00Z",
+          "weather": {
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": null
+          }
+        },
+        {
+          "index": 3,
+          "mile": 75.0,
+          "lat": 0.75,
+          "lon": 0.75,
+          "eta": "2026-12-08T21:30:00Z",
+          "weather": {
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": null
+          }
+        },
+        {
+          "index": 4,
+          "mile": 100.0,
+          "lat": 1.0,
+          "lon": 1.0,
+          "eta": "2026-12-08T22:00:00Z",
+          "weather": {
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "rank": 2,
+      "recommended": false,
+      "distance_mi": 110.0,
+      "duration_s": 7920,
+      "arrive_at": "2026-12-08T22:12:00Z",
+      "traffic_delay_s": 60,
+      "bbox": [
+        0.0,
+        0.0,
+        1.1,
+        1.1
+      ],
+      "summary": {
+        "miles_by_level": {
+          "low": 105.0,
+          "moderate": 0.0,
+          "high": 0.0,
+          "severe": 0.0,
+          "no_travel": 5.0
+        },
+        "average_risk": 0.182,
+        "worst_level": "no_travel",
+        "max_wind_mph": 46.0,
+        "max_gust_mph": 48.0,
+        "max_rain_in_hr": 0.0,
+        "max_snow_in_hr": 0.0
+      },
+      "segments": [
+        {
+          "level": "low",
+          "from_mi": 0.0,
+          "to_mi": 105.0,
+          "coordinates": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.125,
+              0.125
+            ],
+            [
+              0.375,
+              0.375
+            ],
+            [
+              0.625,
+              0.625
+            ],
+            [
+              0.875,
+              0.875
+            ],
+            [
+              1.05,
+              1.05
+            ]
+          ]
+        },
+        {
+          "level": "no_travel",
+          "from_mi": 105.0,
+          "to_mi": 110.0,
+          "coordinates": [
+            [
+              1.05,
+              1.05
+            ],
+            [
+              1.1,
+              1.1
+            ]
+          ]
+        }
+      ],
+      "checkpoints": [
+        {
+          "index": 0,
+          "mile": 0.0,
+          "lat": 0.0,
+          "lon": 0.0,
+          "eta": "2026-12-08T20:00:00Z",
+          "weather": {
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": null
+          }
+        },
+        {
+          "index": 1,
+          "mile": 25.0,
+          "lat": 0.25,
+          "lon": 0.25,
+          "eta": "2026-12-08T20:30:00Z",
+          "weather": {
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": null
+          }
+        },
+        {
+          "index": 2,
+          "mile": 50.0,
+          "lat": 0.5,
+          "lon": 0.5,
+          "eta": "2026-12-08T21:00:00Z",
+          "weather": {
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": null
+          }
+        },
+        {
+          "index": 3,
+          "mile": 75.0,
+          "lat": 0.75,
+          "lon": 0.75,
+          "eta": "2026-12-08T21:30:00Z",
+          "weather": {
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": null
+          }
+        },
+        {
+          "index": 4,
+          "mile": 100.0,
+          "lat": 1.0,
+          "lon": 1.0,
+          "eta": "2026-12-08T22:00:00Z",
+          "weather": {
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": null
+          }
+        },
+        {
+          "index": 5,
+          "mile": 110.0,
+          "lat": 1.1,
+          "lon": 1.1,
+          "eta": "2026-12-08T22:12:00Z",
+          "weather": {
+            "wind_mph": 46.0,
+            "gust_mph": 48.0,
+            "effective_wind_mph": 48.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "no_travel",
+            "score": 4,
+            "wind_level": "no_travel",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": "L2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "rank": 3,
+      "recommended": false,
+      "distance_mi": 120.0,
+      "duration_s": 8640,
+      "arrive_at": "2026-12-08T22:24:00Z",
+      "traffic_delay_s": 120,
+      "bbox": [
+        0.0,
+        0.0,
+        1.2,
+        1.2
+      ],
+      "summary": {
+        "miles_by_level": {
+          "low": 110.0,
+          "moderate": 0.0,
+          "high": 0.0,
+          "severe": 0.0,
+          "no_travel": 10.0
+        },
+        "average_risk": 0.333,
+        "worst_level": "no_travel",
+        "max_wind_mph": 46.0,
+        "max_gust_mph": 48.0,
+        "max_rain_in_hr": 0.0,
+        "max_snow_in_hr": 0.0
+      },
+      "segments": [
+        {
+          "level": "low",
+          "from_mi": 0.0,
+          "to_mi": 110.0,
+          "coordinates": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.125,
+              0.125
+            ],
+            [
+              0.375,
+              0.375
+            ],
+            [
+              0.625,
+              0.625
+            ],
+            [
+              0.875,
+              0.875
+            ],
+            [
+              1.1,
+              1.1
+            ]
+          ]
+        },
+        {
+          "level": "no_travel",
+          "from_mi": 110.0,
+          "to_mi": 120.0,
+          "coordinates": [
+            [
+              1.1,
+              1.1
+            ],
+            [
+              1.2,
+              1.2
+            ]
+          ]
+        }
+      ],
+      "checkpoints": [
+        {
+          "index": 0,
+          "mile": 0.0,
+          "lat": 0.0,
+          "lon": 0.0,
+          "eta": "2026-12-08T20:00:00Z",
+          "weather": {
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": null
+          }
+        },
+        {
+          "index": 1,
+          "mile": 25.0,
+          "lat": 0.25,
+          "lon": 0.25,
+          "eta": "2026-12-08T20:30:00Z",
+          "weather": {
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": null
+          }
+        },
+        {
+          "index": 2,
+          "mile": 50.0,
+          "lat": 0.5,
+          "lon": 0.5,
+          "eta": "2026-12-08T21:00:00Z",
+          "weather": {
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": null
+          }
+        },
+        {
+          "index": 3,
+          "mile": 75.0,
+          "lat": 0.75,
+          "lon": 0.75,
+          "eta": "2026-12-08T21:30:00Z",
+          "weather": {
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": null
+          }
+        },
+        {
+          "index": 4,
+          "mile": 100.0,
+          "lat": 1.0,
+          "lon": 1.0,
+          "eta": "2026-12-08T22:00:00Z",
+          "weather": {
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": null
+          }
+        },
+        {
+          "index": 5,
+          "mile": 120.0,
+          "lat": 1.2,
+          "lon": 1.2,
+          "eta": "2026-12-08T22:24:00Z",
+          "weather": {
+            "wind_mph": 46.0,
+            "gust_mph": 48.0,
+            "effective_wind_mph": 48.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "no_travel",
+            "score": 4,
+            "wind_level": "no_travel",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": "L2"
+          }
+        }
+      ]
+    }
+  ],
+  "recommendation": {
+    "route_id": "A",
+    "status": "ok",
+    "decided_by": "average_risk",
+    "headline": "Route A is recommended",
+    "reasons": [
+      "Severe miles: A 0, B 0, C 0",
+      "High miles: A 0, B 0, C 0",
+      "Average risk (0\u20134): A 0.00"
+    ]
+  },
+  "heatmap": {
+    "start": "2026-12-08T20:00:00Z",
+    "hours": 48,
+    "cell_size_m": 13824,
+    "points": [
+      [
+        -0.31,
+        -0.186
+      ],
+      [
+        -0.31,
+        -0.062
+      ],
+      [
+        -0.31,
+        0.062
+      ],
+      [
+        -0.31,
+        0.186
+      ],
+      [
+        -0.186,
+        -0.31
+      ],
+      [
+        -0.186,
+        -0.186
+      ],
+      [
+        -0.186,
+        -0.062
+      ],
+      [
+        -0.186,
+        0.062
+      ],
+      [
+        -0.186,
+        0.186
+      ],
+      [
+        -0.186,
+        0.31
+      ],
+      [
+        -0.062,
+        -0.31
+      ],
+      [
+        -0.062,
+        -0.186
+      ],
+      [
+        -0.062,
+        -0.062
+      ],
+      [
+        -0.062,
+        0.062
+      ],
+      [
+        -0.062,
+        0.186
+      ],
+      [
+        -0.062,
+        0.31
+      ],
+      [
+        -0.062,
+        0.435
+      ],
+      [
+        0.062,
+        -0.31
+      ],
+      [
+        0.062,
+        -0.186
+      ],
+      [
+        0.062,
+        -0.062
+      ],
+      [
+        0.062,
+        0.062
+      ],
+      [
+        0.062,
+        0.186
+      ],
+      [
+        0.062,
+        0.31
+      ],
+      [
+        0.062,
+        0.435
+      ],
+      [
+        0.062,
+        0.559
+      ],
+      [
+        0.186,
+        -0.31
+      ],
+      [
+        0.186,
+        -0.186
+      ],
+      [
+        0.186,
+        -0.062
+      ],
+      [
+        0.186,
+        0.062
+      ],
+      [
+        0.186,
+        0.186
+      ],
+      [
+        0.186,
+        0.31
+      ],
+      [
+        0.186,
+        0.435
+      ],
+      [
+        0.186,
+        0.559
+      ],
+      [
+        0.186,
+        0.683
+      ],
+      [
+        0.31,
+        -0.186
+      ],
+      [
+        0.31,
+        -0.062
+      ],
+      [
+        0.31,
+        0.062
+      ],
+      [
+        0.31,
+        0.186
+      ],
+      [
+        0.31,
+        0.31
+      ],
+      [
+        0.31,
+        0.435
+      ],
+      [
+        0.31,
+        0.559
+      ],
+      [
+        0.31,
+        0.683
+      ],
+      [
+        0.31,
+        0.807
+      ],
+      [
+        0.435,
+        -0.062
+      ],
+      [
+        0.435,
+        0.062
+      ],
+      [
+        0.435,
+        0.186
+      ],
+      [
+        0.435,
+        0.31
+      ],
+      [
+        0.435,
+        0.435
+      ],
+      [
+        0.435,
+        0.559
+      ],
+      [
+        0.435,
+        0.683
+      ],
+      [
+        0.435,
+        0.807
+      ],
+      [
+        0.435,
+        0.931
+      ],
+      [
+        0.559,
+        0.062
+      ],
+      [
+        0.559,
+        0.186
+      ],
+      [
+        0.559,
+        0.31
+      ],
+      [
+        0.559,
+        0.435
+      ],
+      [
+        0.559,
+        0.559
+      ],
+      [
+        0.559,
+        0.683
+      ],
+      [
+        0.559,
+        0.807
+      ],
+      [
+        0.559,
+        0.931
+      ],
+      [
+        0.559,
+        1.056
+      ],
+      [
+        0.683,
+        0.186
+      ],
+      [
+        0.683,
+        0.31
+      ],
+      [
+        0.683,
+        0.435
+      ],
+      [
+        0.683,
+        0.559
+      ],
+      [
+        0.683,
+        0.683
+      ],
+      [
+        0.683,
+        0.807
+      ],
+      [
+        0.683,
+        0.931
+      ],
+      [
+        0.683,
+        1.056
+      ],
+      [
+        0.683,
+        1.18
+      ],
+      [
+        0.807,
+        0.31
+      ],
+      [
+        0.807,
+        0.435
+      ],
+      [
+        0.807,
+        0.559
+      ],
+      [
+        0.807,
+        0.683
+      ],
+      [
+        0.807,
+        0.807
+      ],
+      [
+        0.807,
+        0.931
+      ],
+      [
+        0.807,
+        1.056
+      ],
+      [
+        0.807,
+        1.18
+      ],
+      [
+        0.807,
+        1.304
+      ],
+      [
+        0.931,
+        0.435
+      ],
+      [
+        0.931,
+        0.559
+      ],
+      [
+        0.931,
+        0.683
+      ],
+      [
+        0.931,
+        0.807
+      ],
+      [
+        0.931,
+        0.931
+      ],
+      [
+        0.931,
+        1.056
+      ],
+      [
+        0.931,
+        1.18
+      ],
+      [
+        0.931,
+        1.304
+      ],
+      [
+        0.931,
+        1.428
+      ],
+      [
+        1.055,
+        0.559
+      ],
+      [
+        1.055,
+        0.683
+      ],
+      [
+        1.055,
+        0.807
+      ],
+      [
+        1.055,
+        0.931
+      ],
+      [
+        1.055,
+        1.056
+      ],
+      [
+        1.055,
+        1.18
+      ],
+      [
+        1.055,
+        1.304
+      ],
+      [
+        1.055,
+        1.428
+      ],
+      [
+        1.055,
+        1.552
+      ],
+      [
+        1.18,
+        0.683
+      ],
+      [
+        1.18,
+        0.807
+      ],
+      [
+        1.18,
+        0.931
+      ],
+      [
+        1.18,
+        1.056
+      ],
+      [
+        1.18,
+        1.18
+      ],
+      [
+        1.18,
+        1.304
+      ],
+      [
+        1.18,
+        1.428
+      ],
+      [
+        1.18,
+        1.552
+      ],
+      [
+        1.304,
+        0.807
+      ],
+      [
+        1.304,
+        0.931
+      ],
+      [
+        1.304,
+        1.056
+      ],
+      [
+        1.304,
+        1.18
+      ],
+      [
+        1.304,
+        1.304
+      ],
+      [
+        1.304,
+        1.428
+      ],
+      [
+        1.304,
+        1.552
+      ],
+      [
+        1.428,
+        0.931
+      ],
+      [
+        1.428,
+        1.056
+      ],
+      [
+        1.428,
+        1.18
+      ],
+      [
+        1.428,
+        1.304
+      ],
+      [
+        1.428,
+        1.428
+      ],
+      [
+        1.428,
+        1.552
+      ],
+      [
+        1.552,
+        1.056
+      ],
+      [
+        1.552,
+        1.18
+      ],
+      [
+        1.552,
+        1.304
+      ],
+      [
+        1.552,
+        1.428
+      ]
+    ]
+  },
+  "warnings": []
+}
