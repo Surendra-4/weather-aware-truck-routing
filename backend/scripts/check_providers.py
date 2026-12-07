@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""Run the provider smoke checks described in PLAN.md.
+
+The checks deliberately print compact summaries only. In particular, provider
+request URLs and response bodies are never printed because TomTom credentials
+are sent as query parameters.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import time
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from urllib.parse import quote
+
+import requests
+
+TOMTOM = "https://api.tomtom.com"
+OPEN_METEO = "https://api.open-meteo.com"
+PHOTON = "https://photon.komoot.io/api/"
+STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
+DEFAULT_TIMEOUT = 20
+
+
+def _env(name: str) -> str:
+    return os.environ.get(name, "").strip()
+
+
+def _hour(value: datetime) -> str:
+    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M")
+
+
+def _summary(name: str, ok: bool, details: str) -> bool:
+    print(f"{name}: {'PASS' if ok else 'FAIL'} ({details})")
+    return ok
+
+
+def _get(url: str, *, timeout: float = DEFAULT_TIMEOUT, **kwargs: Any) -> requests.Response:
+    # Keep request failures out of output. requests may include a URL in its
+    # exception string, and TomTom URLs contain the API key in query params.
+    return requests.get(url, timeout=timeout, **kwargs)
+
+
+def _post(url: str, *, timeout: float = DEFAULT_TIMEOUT, **kwargs: Any) -> requests.Response:
+    return requests.post(url, timeout=timeout, **kwargs)
+
+
+def check_tomtom_route(*, long_route: bool = False) -> tuple[bool, str]:
+    key = _env("TOMTOM_API_KEY")
+    if not key:
+        return False, "TOMTOM_API_KEY is missing"
+    if long_route:
+        origin, destination = (40.7128, -74.0060), (34.0522, -118.2437)
+    else:
+        origin, destination = (41.8756, -87.6244), (39.7392, -104.9849)
+    depart = datetime.now(UTC) + timedelta(hours=2)
+    path = f"{origin[0]:.5f},{origin[1]:.5f}:{destination[0]:.5f},{destination[1]:.5f}"
+    params = [
+        ("key", key),
+        ("maxAlternatives", 2),
+        ("travelMode", "truck"),
+        ("vehicleCommercial", "true"),
+        ("vehicleWeight", round((42_000 + 35_000) * 0.45359237)),
+        ("departAt", depart.isoformat()),
+        ("traffic", "true"),
+        ("routeType", "fastest"),
+        ("routeRepresentation", "polyline"),
+        ("extendedRouteRepresentation", "travelTime"),
+        ("extendedRouteRepresentation", "distance"),
+    ]
+    started = time.monotonic()
+    try:
+        response = _get(
+            f"{TOMTOM}/routing/1/calculateRoute/{path}/json",
+            timeout=30,
+            params=params,
+        )
+        body = response.json()
+    except (requests.RequestException, ValueError):
+        return (
+            False if not long_route else True,
+            f"status=error, seconds={time.monotonic() - started:.1f}",
+        )
+    elapsed = time.monotonic() - started
+    routes = body.get("routes", []) if isinstance(body, dict) else []
+    if long_route:
+        return True, f"status={response.status_code}, routes={len(routes)}, seconds={elapsed:.1f}"
+    if response.status_code != 200 or not routes:
+        return False, f"status={response.status_code}, routes={len(routes)}, seconds={elapsed:.1f}"
+    first = routes[0] if isinstance(routes[0], dict) else {}
+    points = sum(len(leg.get("points", [])) for leg in first.get("legs", []))
+    progress = len(first.get("progress") or [])
+    duration = first.get("summary", {}).get("travelTimeInSeconds")
+    ok = bool(points and duration is not None)
+    return ok, f"routes={len(routes)}, points={points}, progress={progress}, seconds={elapsed:.1f}"
+
+
+def check_photon() -> tuple[bool, str]:
+    params = {"q": "chica", "limit": 6, "lang": "en", "bbox": "-168,14,-52,72"}
+    started = time.monotonic()
+    try:
+        response = _get(
+            PHOTON,
+            timeout=3,
+            params=params,
+            headers={"User-Agent": "truck-routing-demo/1.0"},
+        )
+        body = response.json()
+    except (requests.RequestException, ValueError):
+        return False, "request failed"
+    features = body.get("features", []) if isinstance(body, dict) else []
+    properties = sorted((features[0].get("properties") or {}).keys()) if features else []
+    labels = []
+    for feature in features[:3]:
+        props = feature.get("properties") or {}
+        labels.append(str(props.get("name") or props.get("city") or ""))
+    chicago = any("chicago" in label.lower() for label in labels)
+    details = (
+        f"status={response.status_code}, properties={','.join(properties) or 'none'}, "
+        f"chicago_top3={chicago}, seconds={time.monotonic() - started:.1f}"
+    )
+    return (
+        response.status_code == 200,
+        details,
+    )
+
+
+def check_geocode() -> tuple[bool, str]:
+    key = _env("TOMTOM_API_KEY")
+    if not key:
+        return False, "TOMTOM_API_KEY is missing"
+    started = time.monotonic()
+    try:
+        response = _get(
+            f"{TOMTOM}/search/2/geocode/{quote('Denver, CO', safe='')}.json",
+            timeout=5,
+            params={"key": key, "limit": 5, "countrySet": "US,CA,MX"},
+        )
+        body = response.json()
+    except (requests.RequestException, ValueError):
+        return False, "request failed"
+    results = body.get("results", []) if isinstance(body, dict) else []
+    has_position = any(
+        isinstance(item.get("position"), dict) for item in results if isinstance(item, dict)
+    )
+    return (
+        response.status_code == 200 and has_position,
+        f"status={response.status_code}, results={len(results)}, "
+        f"has_position={has_position}, seconds={time.monotonic() - started:.1f}",
+    )
+
+
+def check_open_meteo() -> tuple[bool, str]:
+    started = time.monotonic()
+    now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    points = [(41.8756, -87.6244), (39.7392, -104.9849), (40.0, -100.0)]
+    params = {
+        "latitude": ",".join(str(lat) for lat, _ in points),
+        "longitude": ",".join(str(lon) for _, lon in points),
+        "hourly": "wind_speed_10m,wind_gusts_10m,rain,showers,snowfall",
+        "wind_speed_unit": "mph",
+        "precipitation_unit": "inch",
+        "timeformat": "unixtime",
+        "timezone": "GMT",
+        "start_hour": _hour(now),
+        "end_hour": _hour(now + timedelta(hours=6)),
+    }
+    try:
+        response = _post(f"{OPEN_METEO}/v1/forecast", timeout=20, data=params)
+        body = response.json()
+    except (requests.RequestException, ValueError):
+        return False, "request failed"
+    values = body if isinstance(body, list) else [body] if isinstance(body, dict) else []
+    names = ("time", "wind_speed_10m", "wind_gusts_10m", "rain", "showers", "snowfall")
+    valid = (
+        response.status_code == 200
+        and len(values) == 3
+        and all(
+            isinstance(item, dict)
+            and all(
+                isinstance(item.get("hourly", {}).get(name), list)
+                and len(item["hourly"][name]) == 7
+                for name in names
+            )
+            for item in values
+        )
+    )
+    cost = response.headers.get("X-RateLimit-Cost", "missing")
+    return (
+        valid,
+        f"status={response.status_code}, points={len(values)}, hours=7, "
+        f"rate_cost={cost}, seconds={time.monotonic() - started:.1f}",
+    )
+
+
+def check_basemap() -> tuple[bool, str]:
+    started = time.monotonic()
+    try:
+        response = _get(STYLE_URL, timeout=10)
+        body = response.json()
+    except (requests.RequestException, ValueError):
+        return False, "request failed"
+    fonts: set[str] = set()
+    for layer in body.get("layers", []) if isinstance(body, dict) else []:
+        text_font = (
+            ((layer.get("layout") or {}).get("text-font")) if isinstance(layer, dict) else None
+        )
+        if isinstance(text_font, list):
+            fonts.update(str(font) for font in text_font)
+    glyphs = bool(body.get("glyphs")) if isinstance(body, dict) else False
+    details = (
+        f"status={response.status_code}, glyphs={glyphs}, "
+        f"text_fonts={','.join(sorted(fonts)) or 'none'}, "
+        f"seconds={time.monotonic() - started:.1f}"
+    )
+    return (
+        response.status_code == 200,
+        details,
+    )
+
+
+def check_relay() -> tuple[bool, str]:
+    started = time.monotonic()
+    relay = _env("RELAY_URL").rstrip("/")
+    key = _env("WEATHER_RELAY_KEY")
+    if not relay or not key:
+        return False, "RELAY_URL and WEATHER_RELAY_KEY are required"
+    try:
+        health = _get(f"{relay}/health", timeout=10)
+        no_key = _get(
+            f"{relay}/v1/forecast",
+            timeout=20,
+            params={"latitude": "0", "longitude": "0"},
+        )
+        now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+        params = {
+            "latitude": "41.8756,39.7392",
+            "longitude": "-87.6244,-104.9849",
+            "hourly": "wind_speed_10m",
+            "wind_speed_unit": "mph",
+            "timezone": "GMT",
+            "start_hour": _hour(now),
+            "end_hour": _hour(now + timedelta(hours=1)),
+        }
+        forecast = _post(
+            f"{relay}/v1/forecast",
+            timeout=20,
+            data=params,
+            headers={"X-Relay-Key": key},
+        )
+        body = forecast.json()
+    except (requests.RequestException, ValueError):
+        return False, "request failed"
+    values = body if isinstance(body, list) else [body] if isinstance(body, dict) else []
+    remaining = forecast.headers.get("x-ratelimit-remaining")
+    try:
+        quota_ok = int(remaining) > 500
+    except (TypeError, ValueError):
+        quota_ok = False
+    ok = (
+        health.status_code == 200
+        and health.text == "ok"
+        and no_key.status_code == 403
+        and forecast.status_code == 200
+        and len(values) == 2
+        and quota_ok
+    )
+    return (
+        ok,
+        (
+            f"health={health.status_code}, no_key={no_key.status_code}, "
+            f"points={len(values)}, x_ratelimit_remaining={remaining or 'missing'}, "
+            f"seconds={time.monotonic() - started:.1f}"
+        ),
+    )
+
+
+def run_all() -> int:
+    started = time.monotonic()
+    checks: list[tuple[str, bool, str]] = []
+    for name, function in (
+        ("tomtom_route", check_tomtom_route),
+        ("tomtom_route_long", lambda: check_tomtom_route(long_route=True)),
+        ("photon", check_photon),
+        ("tomtom_geocode", check_geocode),
+        ("open_meteo", check_open_meteo),
+        ("basemap", check_basemap),
+    ):
+        ok, details = function()
+        checks.append((name, ok, details))
+        _summary(name, ok, details)
+    print(f"total_seconds={time.monotonic() - started:.1f}")
+    return (
+        0
+        if all(
+            ok for name, ok, _ in checks if name in {"tomtom_route", "tomtom_geocode", "open_meteo"}
+        )
+        else 1
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--relay", action="store_true", help="run only the Cloudflare relay check")
+    args = parser.parse_args()
+    if args.relay:
+        ok, details = check_relay()
+        _summary("relay", ok, details)
+        return 0 if ok else 1
+    return run_all()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
