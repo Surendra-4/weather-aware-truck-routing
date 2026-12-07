@@ -25,9 +25,9 @@
       "id": "A",
       "rank": 1,
       "recommended": true,
-      "distance_mi": 100.0,
-      "duration_s": 7200,
-      "arrive_at": "2026-12-08T22:00:00Z",
+      "distance_mi": 120.0,
+      "duration_s": 8640,
+      "arrive_at": "2026-12-08T22:24:00Z",
       "traffic_delay_s": 0,
       "bbox": [
         0.0,
@@ -37,16 +37,16 @@
       ],
       "summary": {
         "miles_by_level": {
-          "low": 100.0,
+          "low": 95.0,
           "moderate": 0.0,
           "high": 0.0,
-          "severe": 0.0,
+          "severe": 25.0,
           "no_travel": 0.0
         },
-        "average_risk": 0.0,
-        "worst_level": "low",
-        "max_wind_mph": 12.0,
-        "max_gust_mph": 14.0,
+        "average_risk": 0.625,
+        "worst_level": "severe",
+        "max_wind_mph": 40.0,
+        "max_gust_mph": 42.0,
         "max_rain_in_hr": 0.0,
         "max_snow_in_hr": 0.0
       },
@@ -54,27 +54,53 @@
         {
           "level": "low",
           "from_mi": 0.0,
-          "to_mi": 100.0,
+          "to_mi": 62.5,
           "coordinates": [
             [
               0.0,
               0.0
             ],
             [
-              0.125,
-              0.125
+              0.10417,
+              0.10417
             ],
             [
-              0.375,
-              0.375
+              0.3125,
+              0.3125
             ],
             [
-              0.625,
-              0.625
+              0.52083,
+              0.52083
+            ]
+          ]
+        },
+        {
+          "level": "severe",
+          "from_mi": 62.5,
+          "to_mi": 87.5,
+          "coordinates": [
+            [
+              0.52083,
+              0.52083
             ],
             [
-              0.875,
-              0.875
+              0.72917,
+              0.72917
+            ]
+          ]
+        },
+        {
+          "level": "low",
+          "from_mi": 87.5,
+          "to_mi": 120.0,
+          "coordinates": [
+            [
+              0.72917,
+              0.72917
+            ],
+            [
+              0.91667,
+              0.91667
             ],
             [
               1.0,
@@ -109,8 +135,8 @@
         {
           "index": 1,
           "mile": 25.0,
-          "lat": 0.25,
-          "lon": 0.25,
+          "lat": 0.20833,
+          "lon": 0.20833,
           "eta": "2026-12-08T20:30:00Z",
           "weather": {
             "wind_mph": 12.0,
@@ -131,8 +157,8 @@
         {
           "index": 2,
           "mile": 50.0,
-          "lat": 0.5,
-          "lon": 0.5,
+          "lat": 0.41667,
+          "lon": 0.41667,
           "eta": "2026-12-08T21:00:00Z",
           "weather": {
             "wind_mph": 12.0,
@@ -153,9 +179,31 @@
         {
           "index": 3,
           "mile": 75.0,
-          "lat": 0.75,
-          "lon": 0.75,
+          "lat": 0.625,
+          "lon": 0.625,
           "eta": "2026-12-08T21:30:00Z",
+          "weather": {
+            "wind_mph": 40.0,
+            "gust_mph": 42.0,
+            "effective_wind_mph": 42.0,
+            "rain_in_hr": 0.0,
+            "snow_in_hr": 0.0
+          },
+          "risk": {
+            "level": "severe",
+            "score": 3,
+            "wind_level": "severe",
+            "rain_level": "low",
+            "snow_level": "low",
+            "load_rule": "L3"
+          }
+        },
+        {
+          "index": 4,
+          "mile": 100.0,
+          "lat": 0.83333,
+          "lon": 0.83333,
+          "eta": "2026-12-08T22:00:00Z",
           "weather": {
             "wind_mph": 12.0,
             "gust_mph": 14.0,
@@ -173,11 +221,11 @@
           }
         },
         {
-          "index": 4,
-          "mile": 100.0,
+          "index": 5,
+          "mile": 120.0,
           "lat": 1.0,
           "lon": 1.0,
-          "eta": "2026-12-08T22:00:00Z",
+          "eta": "2026-12-08T22:24:00Z",
           "weather": {
             "wind_mph": 12.0,
             "gust_mph": 14.0,
@@ -198,7 +246,7 @@
     },
     {
       "id": "B",
-      "rank": 3,
+      "rank": 2,
       "recommended": false,
       "distance_mi": 110.0,
       "duration_s": 7920,
@@ -212,16 +260,16 @@
       ],
       "summary": {
         "miles_by_level": {
-          "low": 105.0,
+          "low": 85.0,
           "moderate": 0.0,
           "high": 0.0,
-          "severe": 0.0,
-          "no_travel": 5.0
+          "severe": 25.0,
+          "no_travel": 0.0
         },
-        "average_risk": 0.182,
-        "worst_level": "no_travel",
-        "max_wind_mph": 46.0,
-        "max_gust_mph": 48.0,
+        "average_risk": 0.682,
+        "worst_level": "severe",
+        "max_wind_mph": 40.0,
+        "max_gust_mph": 42.0,
         "max_rain_in_hr": 0.0,
         "max_snow_in_hr": 0.0
       },
@@ -229,7 +277,7 @@
         {
           "level": "low",
           "from_mi": 0.0,
-          "to_mi": 105.0,
+          "to_mi": 37.5,
           "coordinates": [
             [
               0.0,
@@ -242,7 +290,29 @@
             [
               0.375,
               0.375
+            ]
+          ]
+        },
+        {
+          "level": "severe",
+          "from_mi": 37.5,
+          "to_mi": 62.5,
+          "coordinates": [
+            [
+              0.375,
+              0.375
             ],
+            [
+              0.625,
+              0.625
+            ]
+          ]
+        },
+        {
+          "level": "low",
+          "from_mi": 62.5,
+          "to_mi": 110.0,
+          "coordinates": [
             [
               0.625,
               0.625
@@ -251,17 +321,6 @@
               0.875,
               0.875
             ],
-            [
-              1.05,
-              1.05
-            ]
-          ]
-        },
-        {
-          "level": "no_travel",
-          "from_mi": 105.0,
-          "to_mi": 110.0,
-          "coordinates": [
             [
               1.05,
               1.05
@@ -325,19 +384,19 @@
           "lon": 0.5,
           "eta": "2026-12-08T21:00:00Z",
           "weather": {
-            "wind_mph": 12.0,
-            "gust_mph": 14.0,
-            "effective_wind_mph": 14.0,
+            "wind_mph": 40.0,
+            "gust_mph": 42.0,
+            "effective_wind_mph": 42.0,
             "rain_in_hr": 0.0,
             "snow_in_hr": 0.0
           },
           "risk": {
-            "level": "low",
-            "score": 0,
-            "wind_level": "low",
+            "level": "severe",
+            "score": 3,
+            "wind_level": "severe",
             "rain_level": "low",
             "snow_level": "low",
-            "load_rule": null
+            "load_rule": "L3"
           }
         },
         {
@@ -391,30 +450,30 @@
           "lon": 1.1,
           "eta": "2026-12-08T22:12:00Z",
           "weather": {
-            "wind_mph": 46.0,
-            "gust_mph": 48.0,
-            "effective_wind_mph": 48.0,
+            "wind_mph": 12.0,
+            "gust_mph": 14.0,
+            "effective_wind_mph": 14.0,
             "rain_in_hr": 0.0,
             "snow_in_hr": 0.0
           },
           "risk": {
-            "level": "no_travel",
-            "score": 4,
-            "wind_level": "no_travel",
+            "level": "low",
+            "score": 0,
+            "wind_level": "low",
             "rain_level": "low",
             "snow_level": "low",
-            "load_rule": "L2"
+            "load_rule": null
           }
         }
       ]
     },
     {
       "id": "C",
-      "rank": 2,
+      "rank": 3,
       "recommended": false,
-      "distance_mi": 120.0,
-      "duration_s": 8640,
-      "arrive_at": "2026-12-08T22:24:00Z",
+      "distance_mi": 100.0,
+      "duration_s": 7200,
+      "arrive_at": "2026-12-08T22:00:00Z",
       "traffic_delay_s": 120,
       "bbox": [
         0.0,
@@ -424,16 +483,16 @@
       ],
       "summary": {
         "miles_by_level": {
-          "low": 120.0,
+          "low": 75.0,
           "moderate": 0.0,
           "high": 0.0,
-          "severe": 0.0,
+          "severe": 25.0,
           "no_travel": 0.0
         },
-        "average_risk": 0.0,
-        "worst_level": "low",
-        "max_wind_mph": 12.0,
-        "max_gust_mph": 14.0,
+        "average_risk": 0.75,
+        "worst_level": "severe",
+        "max_wind_mph": 40.0,
+        "max_gust_mph": 42.0,
         "max_rain_in_hr": 0.0,
         "max_snow_in_hr": 0.0
       },
@@ -441,31 +500,49 @@
         {
           "level": "low",
           "from_mi": 0.0,
-          "to_mi": 120.0,
+          "to_mi": 37.5,
           "coordinates": [
             [
               0.0,
               0.0
             ],
             [
-              0.125,
-              0.125
+              0.15,
+              0.15
             ],
             [
-              0.375,
-              0.375
+              0.45,
+              0.45
+            ]
+          ]
+        },
+        {
+          "level": "severe",
+          "from_mi": 37.5,
+          "to_mi": 62.5,
+          "coordinates": [
+            [
+              0.45,
+              0.45
             ],
             [
-              0.625,
-              0.625
+              0.75,
+              0.75
+            ]
+          ]
+        },
+        {
+          "level": "low",
+          "from_mi": 62.5,
+          "to_mi": 100.0,
+          "coordinates": [
+            [
+              0.75,
+              0.75
             ],
             [
-              0.875,
-              0.875
-            ],
-            [
-              1.1,
-              1.1
+              1.05,
+              1.05
             ],
             [
               1.2,
@@ -500,8 +577,8 @@
         {
           "index": 1,
           "mile": 25.0,
-          "lat": 0.25,
-          "lon": 0.25,
+          "lat": 0.3,
+          "lon": 0.3,
           "eta": "2026-12-08T20:30:00Z",
           "weather": {
             "wind_mph": 12.0,
@@ -522,30 +599,30 @@
         {
           "index": 2,
           "mile": 50.0,
-          "lat": 0.5,
-          "lon": 0.5,
+          "lat": 0.6,
+          "lon": 0.6,
           "eta": "2026-12-08T21:00:00Z",
           "weather": {
-            "wind_mph": 12.0,
-            "gust_mph": 14.0,
-            "effective_wind_mph": 14.0,
+            "wind_mph": 40.0,
+            "gust_mph": 42.0,
+            "effective_wind_mph": 42.0,
             "rain_in_hr": 0.0,
             "snow_in_hr": 0.0
           },
           "risk": {
-            "level": "low",
-            "score": 0,
-            "wind_level": "low",
+            "level": "severe",
+            "score": 3,
+            "wind_level": "severe",
             "rain_level": "low",
             "snow_level": "low",
-            "load_rule": null
+            "load_rule": "L3"
           }
         },
         {
           "index": 3,
           "mile": 75.0,
-          "lat": 0.75,
-          "lon": 0.75,
+          "lat": 0.9,
+          "lon": 0.9,
           "eta": "2026-12-08T21:30:00Z",
           "weather": {
             "wind_mph": 12.0,
@@ -566,31 +643,9 @@
         {
           "index": 4,
           "mile": 100.0,
-          "lat": 1.0,
-          "lon": 1.0,
-          "eta": "2026-12-08T22:00:00Z",
-          "weather": {
-            "wind_mph": 12.0,
-            "gust_mph": 14.0,
-            "effective_wind_mph": 14.0,
-            "rain_in_hr": 0.0,
-            "snow_in_hr": 0.0
-          },
-          "risk": {
-            "level": "low",
-            "score": 0,
-            "wind_level": "low",
-            "rain_level": "low",
-            "snow_level": "low",
-            "load_rule": null
-          }
-        },
-        {
-          "index": 5,
-          "mile": 120.0,
           "lat": 1.2,
           "lon": 1.2,
-          "eta": "2026-12-08T22:24:00Z",
+          "eta": "2026-12-08T22:00:00Z",
           "weather": {
             "wind_mph": 12.0,
             "gust_mph": 14.0,
@@ -612,14 +667,13 @@
   ],
   "recommendation": {
     "route_id": "A",
-    "status": "ok",
-    "decided_by": "duration",
-    "headline": "Route A is recommended",
+    "status": "caution",
+    "decided_by": "average_risk",
+    "headline": "Route A is recommended, with High or Severe conditions on 25 miles",
     "reasons": [
-      "Severe miles: A 0, B 0, C 0",
+      "Severe miles: A 25, B 25, C 25",
       "High miles: A 0, B 0, C 0",
-      "Average risk (0\u20134): A 0.00, C 0.00",
-      "Travel time: A 2 h 00 min, C 2 h 24 min"
+      "Average risk (0\u20134): A 0.62, B 0.68, C 0.75"
     ]
   },
   "heatmap": {

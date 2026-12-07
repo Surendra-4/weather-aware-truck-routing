@@ -12,7 +12,7 @@ def fake_routes(origin: Place, destination: Place, depart_at: datetime, load_lb:
     """Return three deterministic straight routes with different lengths."""
     del origin, destination, depart_at, load_lb, now
     routes = []
-    for index, miles in enumerate((100, 110, 120)):
+    for index, miles in enumerate((120, 110, 100)):
         end_lat = 1.0 + index * 0.1
         points = ((0.0, 0.0), (end_lat, 1.0 + index * 0.1))
         length_m = miles_to_meters(miles)
@@ -35,7 +35,7 @@ def fake_weather(points, start: datetime, end: datetime):
     times = tuple(start + timedelta(hours=index) for index in range(hours))
     result = {}
     for lat, lon in points:
-        wind = 46.0 if 1.04 < lat < 1.15 and 1.04 < lon < 1.15 else 12.0
+        wind = 40.0 if 0.45 < lat < 0.7 and 0.45 < lon < 0.7 else 12.0
         result[(round(lat, 3), round(lon, 3))] = HourlySeries(
             times=times,
             wind_mph=tuple(wind for _ in times),

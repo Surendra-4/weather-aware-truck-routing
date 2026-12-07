@@ -25,6 +25,7 @@ def pick_best(
     if len(routes) == 1:
         return routes[0], "only_route", ("Only one route was found.",)
     current = list(routes)
+    display_routes = tuple(routes)
     reasons = []
     criteria = (
         (
@@ -41,7 +42,7 @@ def pick_best(
         if key == "no_travel_miles" and best == 0:
             continue
         reasons.append(
-            f"{label}: " + ", ".join(f"{r.id} {_fmt_miles(getter(r) / 10)}" for r in current)
+            f"{label}: " + ", ".join(f"{r.id} {_fmt_miles(getter(r) / 10)}" for r in display_routes)
         )
         current = [r for r in current if getter(r) == best]
         if len(current) == 1:
@@ -49,14 +50,15 @@ def pick_best(
     best_avg = min(r.summary.average_risk for r in current)
     current = [r for r in current if r.summary.average_risk <= best_avg + AVG_RISK_TIE_TOLERANCE]
     reasons.append(
-        "Average risk (0–4): " + ", ".join(f"{r.id} {r.summary.average_risk:.2f}" for r in current)
+        "Average risk (0–4): "
+        + ", ".join(f"{r.id} {r.summary.average_risk:.2f}" for r in display_routes)
     )
     if len(current) == 1:
         return current[0], "average_risk", tuple(reasons)
     best_duration = min(r.duration_s for r in current)
     durations = [r for r in current if r.duration_s == best_duration]
     reasons.append(
-        "Travel time: " + ", ".join(f"{r.id} {_fmt_duration(r.duration_s)}" for r in current)
+        "Travel time: " + ", ".join(f"{r.id} {_fmt_duration(r.duration_s)}" for r in display_routes)
     )
     if len(durations) == 1:
         return durations[0], "duration", tuple(reasons)
