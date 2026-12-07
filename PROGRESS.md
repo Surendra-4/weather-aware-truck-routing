@@ -31,3 +31,17 @@
 
 ## Milestone self-checks
 - M0: Backend tests, Ruff, Django system check, frontend lint/typecheck/unit/build, relay syntax, deploy script syntax, and provider-check lint pass locally. Live provider and browser checks remain pending because credentials and a working Playwright browser binary are unavailable.
+- M1.1 relay worker and deployment orchestration — 83e4cc1
+- M1.3 Vercel ignore files — db76fe6
+
+## Deviations from the plan
+- M1.2 public GitHub creation and M1.3/M1.4 live deployment were skipped because GitHub CLI, Cloudflare and Vercel credentials are unavailable. Deployment scripts are implemented and syntax-checked.
+
+## Blocked
+- M1 live work cannot be executed without the user-provided account credentials listed below.
+
+## Needs the user
+- Add the provider, Cloudflare, Vercel credentials to `.env` and authenticate `gh` to enable M1.1 live relay deployment, public repository creation, API/frontend deployment, and live URL checks.
+
+## Milestone self-checks
+- M1: Relay JavaScript syntax, deployment shell syntax, backend lint/test/system check, and frontend production build pass locally. Cloudflare/Vercel/GitHub actions remain pending for missing credentials.
