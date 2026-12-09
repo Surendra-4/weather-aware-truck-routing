@@ -1,4 +1,4 @@
-"""TomTom truck routing client, with HTTP mocked by ``responses`` (PLAN.md M3.1)."""
+"""TomTom truck routing client, with HTTP mocked by ``responses``."""
 
 import json
 import logging

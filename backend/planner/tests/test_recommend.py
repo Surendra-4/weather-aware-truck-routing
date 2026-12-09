@@ -1,4 +1,4 @@
-"""Which route is recommended, and the reasons shown for it (PLAN.md M2.6)."""
+"""Which route is recommended, and the reasons shown for it."""
 
 from datetime import UTC, datetime
 
@@ -33,7 +33,7 @@ def _route(
     return RoutePlan(route_id, total, duration, arrive, 0, (0, 0, 1, 1), (), (), summary)
 
 
-# ---- 1 to 5: the brief's order of preference ----
+# ---- 1 to 5: the assignment's order of preference ----
 
 
 def test_fewer_severe_miles_beats_a_much_shorter_time():

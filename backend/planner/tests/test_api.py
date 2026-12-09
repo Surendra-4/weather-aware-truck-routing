@@ -1,4 +1,4 @@
-"""HTTP endpoints: response shape, validation, the error envelope, throttling (PLAN.md M4.2)."""
+"""HTTP endpoints: response shape, validation, the error envelope, throttling."""
 
 import json
 import logging
@@ -40,7 +40,7 @@ DENVER = {"label": "Denver, CO", "lat": 39.7392, "lon": -104.9849}
 DEPARTURE_WARNING = "The departure time had passed, so the trip is planned from now."
 LEVELS = {"low", "moderate", "high", "severe", "no_travel"}
 
-# Status and message of every error code, copied from the table in PLAN.md 8.
+# Status and message of every error code, written out a second time so that a change is noticed.
 ERRORS = {
     "invalid_request": (400, "Please check the highlighted fields."),
     "same_location": (400, "Origin and destination are the same place."),

@@ -102,7 +102,7 @@ test('clicking a checkpoint on the map opens its popup with the raw values', asy
   await expect(popup).toContainText('Rain')
   await expect(popup).toContainText('Snow')
   await expect(popup).toContainText('Severe')
-  // 42 mph on a 42,000 lb load is Severe only because of the brief's load rule.
+  // 42 mph on a 42,000 lb load is Severe only because of the assignment's load rule.
   await expect(popup).toContainText('Set by: wind (load rule L3)')
 })
 

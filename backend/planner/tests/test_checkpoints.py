@@ -1,4 +1,4 @@
-"""Checkpoint miles, the sampling interval, positions and ETAs (PLAN.md M2.4)."""
+"""Checkpoint miles, the sampling interval, positions and ETAs."""
 
 from datetime import UTC, datetime
 
@@ -65,8 +65,8 @@ def test_a_route_always_starts_at_mile_0_and_ends_at_its_destination(distance_mi
 
 
 # ---- interval choice ----
-# The code differs from PLAN.md 6.4 on purpose: the limit is 360 intervals for
-# all the routes of a plan together, not 120 for the longest route.
+# The limit is 360 intervals for all the routes of a plan together, so that
+# three routes of about 1,200 miles can still be sampled every 10 miles.
 
 
 @pytest.mark.parametrize(

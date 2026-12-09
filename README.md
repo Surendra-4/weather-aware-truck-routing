@@ -19,7 +19,19 @@ Enter two places in North America, for example Chicago and Denver, and press "Pl
 - **While a plan is made** the page shows what is really happening: the step in hand and the seconds that have passed, the two places pinned on the map, then the routes in ink as soon as they are found, then their weather colours.
 - **On a phone** the panel becomes a sheet under the map that folds away.
 
-[`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) has a guided tour with screenshots, a tour of the code and a three-minute demo script. [`DESIGN.md`](DESIGN.md) records the interface's design system: a dark block for the question, chart paper for the answer, the earth under the map, one typeface, and the five risk levels as the only colours that mean anything. [`PRODUCT.md`](PRODUCT.md) says who the app is for.
+[`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) has a guided tour with screenshots and a tour of the code.
+
+## Design
+
+The interface is built for a driver planning a trip before setting off, on a phone or a laptop.
+
+- **A route is a line, so it is drawn as one.** The three routes are straightened onto one mile scale, in travel order. The strips show where a bad stretch falls, not only how long it is.
+- **Colour means risk.** The five level colours are the only colours in the interface that mean anything, and each always stands beside its name. Buttons, selection, focus and errors are drawn in ink: by inversion, or by a heavier line.
+- **Two grounds in the panel.** The trip is asked for on a dark block and the answer is read on a warm cream, like the margin of a printed map. What floats over the map stays white.
+- **The map is the earth.** The land is drawn in its natural colours, and every route is a coloured line inside a black outline so it stands clear of the country it crosses.
+- **One typeface**, Encode Sans, served by the site: condensed for labels and figures, expanded for the product name and the route letter.
+- **Square corners and ruled lines.** A 4px line opens a section, a 1.5px line bounds a control, a 1px line separates rows. There are no shadows.
+- **Nothing moves unless the data changed**, and all motion stops when the system asks for reduced motion.
 
 ## Architecture
 
@@ -48,7 +60,7 @@ Django REST API (stateless, no database)
 
 ## Risk rules
 
-Each checkpoint is classified with the brief's thresholds:
+Each checkpoint is classified with the assignment's thresholds:
 
 | Condition    | Low    | Moderate  | High      | Severe    | No Travel |
 | ------------ | ------ | --------- | --------- | --------- | --------- |
@@ -64,7 +76,7 @@ Load rules, applied to the wind level:
 
 How the table is read where it leaves room:
 
-- A value on a boundary belongs to the higher level (0.25 in/hr of rain is High), except at the top of rain and snow, which the brief writes as "greater than" (1.00 in/hr is Severe).
+- A value on a boundary belongs to the higher level (0.25 in/hr of rain is High), except at the top of rain and snow, which the assignment writes as "greater than" (1.00 in/hr is Severe).
 - Wind is the higher of sustained wind and gust.
 - Rain is rain plus showers. Snow is snowfall depth, not water equivalent.
 - "Load weight" is the cargo. The routing service is sent cargo plus a 35,000 lb empty truck, capped at 80,000 lb.
@@ -74,7 +86,7 @@ Weather is read at each checkpoint's own coordinates for the forecast hour that 
 
 ## Recommendation
 
-Each checkpoint stands for the road halfway to its neighbours, so every route gets miles at each level that add up to its length. The routes are then compared in the brief's order:
+Each checkpoint stands for the road halfway to its neighbours, so every route gets miles at each level that add up to its length. The routes are then compared in the assignment's order:
 
 1. Fewest Severe miles
 2. Fewest High miles
@@ -83,7 +95,7 @@ Each checkpoint stands for the road halfway to its neighbours, so every route ge
 
 Two things are added around that list, and the app says so in the reasons it shows:
 
-- **No Travel miles are compared first.** The brief does not rank them, but a route that cannot be driven must never beat one that can.
+- **No Travel miles are compared first.** The assignment does not rank them, but a route that cannot be driven must never beat one that can.
 - **Average risk within 0.05 of the best counts as a tie**, so travel time decides between routes whose risk is practically the same.
 
 If every route has No Travel miles, the app says travel is not advised and names the least exposed route.
@@ -144,7 +156,24 @@ Every error has the same shape, and `message` is the text shown to the driver:
 }
 ```
 
-The full contract, with every error code, is in `PLAN.md` section 8.
+`retry_after_s` is set when a provider says how long to wait. The page counts down and asks once more by itself.
+
+| Code | HTTP | Message |
+| --- | --- | --- |
+| `invalid_request` | 400 | Please check the highlighted fields. |
+| `same_location` | 400 | Origin and destination are the same place. |
+| `not_found` | 404 | Not found. |
+| `method_not_allowed` | 405 | Method not allowed. |
+| `no_route_found` | 422 | No truck route was found between these places. |
+| `route_too_long` | 422 | This trip is too long to plan. The limit is 6,000 miles or 96 hours of driving. |
+| `rate_limited` | 429 | Too many requests. Please wait a moment and try again. |
+| `internal_error` | 500 | Something went wrong on our side. Please try again. |
+| `routing_unavailable` | 502 | The routing service is unavailable right now. Please try again shortly. |
+| `weather_unavailable` | 502 | The weather service is unavailable right now. Please try again shortly. |
+| `geocoding_unavailable` | 502 | Place search is unavailable right now. Please try again shortly. |
+| `routing_rate_limited` | 503 | The routing service is busy. Please try again in a minute. |
+| `weather_rate_limited` | 503 | The weather service is busy. Please try again shortly. |
+| `upstream_timeout` | 504 | A data provider took too long to answer. Please try again. |
 
 ## Run it locally
 
@@ -177,7 +206,7 @@ Without a TomTom key every plan fails with "The routing service is unavailable r
 
 | Name | Needed for | Meaning |
 | --- | --- | --- |
-| `TOMTOM_API_KEY` | any real plan | TomTom routing and geocoding |
+| `TOMTOM_API_KEY` | any real plan | TomTom routing and place search |
 | `DJANGO_DEBUG` | local runs | `true` locally. Off when unset. |
 | `VERCEL_TOKEN`, `VERCEL_SCOPE` | deploying | Vercel login and team slug |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | deploying | Cloudflare login for the relay |

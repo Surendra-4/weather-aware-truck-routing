@@ -1,6 +1,6 @@
 # Walkthrough
 
-Three parts: a guided tour of the app, a tour of the code, and a script for a three-minute demo.
+Two parts: a guided tour of the app and a tour of the code.
 
 The screenshots are taken from the hosted site with real TomTom routes and real Open-Meteo weather by `npm run e2e:docs`, so they show whatever the weather was on the day they were last taken.
 
@@ -45,7 +45,7 @@ Select a route by clicking its strip, its line on the map or its badge. The tabl
 
 Moving the pointer along the selected route's strip reads out the checkpoint underneath: mile, ETA, level, wind and gust. A click there opens that checkpoint on the map.
 
-Clicking a row, or a checkpoint on the map, opens a popup with the same raw values, the level, and which factor set it. When a load rule raised the level, the popup and the table say which rule. This is how any classification can be checked against the brief's table by eye.
+Clicking a row, or a checkpoint on the map, opens a popup with the same raw values, the level, and which factor set it. When a load rule raised the level, the popup and the table say which rule. This is how any classification can be checked against the threshold table in the README by eye.
 
 ![A checkpoint popup with its raw weather values, its level and what set it](screenshots/03-checkpoint.png)
 
@@ -104,13 +104,3 @@ All paths are from the repository root.
 | The form and the place field | `frontend/src/components/TripForm.tsx`, `LocationInput.tsx` |
 
 The domain package imports nothing from Django or `requests`, so every rule above can be read and tested on its own. The tests for each file are in `backend/planner/tests/` under the same name.
-
-## Three-minute demo script
-
-1. **The question (20 s).** "A driver has a load and a departure time and wants the safest way there." Show the empty form and the map.
-2. **Enter the trip (30 s).** Type "Chicago" and pick it with the arrow keys: the map goes there. Type "Denver". Set the load to 42,000 lb, leave 25 miles, press "Plan trip". Point at the routes arriving in ink before their colours.
-3. **The recommendation (40 s).** Read the recommendation: which route, and the line that decided it. Point at the three strips: where each route's bad stretch falls on the mile scale, then time, distance, miles at each level and average risk.
-4. **The map (30 s).** Point at the colours along each route and the ETAs beside the checkpoints. Click another route's badge to select it. Move the pointer along the selected strip and click a red stretch to open that checkpoint.
-5. **One checkpoint, checked by hand (40 s).** Click a windy row in the table. Read wind and gust from the popup, find the gust in the brief's table, and show that the level matches. If a load rule applied, say which.
-6. **The forecast (30 s).** Press "Play forecast" and let the heatmap run. Pause, then drag the slider to 24 hours.
-7. **On a phone (20 s).** Narrow the window. Fold the sheet away and bring it back.

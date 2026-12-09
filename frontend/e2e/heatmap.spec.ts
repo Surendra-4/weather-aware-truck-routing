@@ -154,11 +154,10 @@ test('sweeping the slider costs the page almost nothing per frame', async ({ pag
       `${result.updates} updates, mean ${result.meanApplyMs.toFixed(3)} ms each, ` +
       `longest task ${longest.toFixed(0)} ms`,
   })
-  // The plan's limit is 4 ms per update on a GPU and 12 ms with software GL.
+  // The limit is 4 ms per update on a GPU and 12 ms with software GL.
   // This is the time our own code takes, so the stricter one holds everywhere.
   expect(result.meanApplyMs).toBeLessThan(4)
   // Long tasks depend on how fast the test machine draws with software GL, so
-  // they are recorded above rather than asserted. PROGRESS.md has the numbers
-  // measured on a real GPU.
+  // they are recorded above rather than asserted.
   expect(result.updates).toBeGreaterThan(150)
 })

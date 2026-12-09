@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check a running copy of the app end to end with real providers (PLAN.md M4.4).
+"""Check a running copy of the app end to end with real providers.
 
     python backend/scripts/check_live.py http://127.0.0.1:8000
     python backend/scripts/check_live.py https://<app-domain>
@@ -238,7 +238,7 @@ def check_plan(base: str, body: dict, *, streamed: bool) -> dict:
             f"  route {route['id']}: {route['distance_mi']} mi, {route['duration_s'] / 3600:.1f} h,"
             f" {len(route['checkpoints'])} checkpoints, worst {route['summary']['worst_level']}"
         )
-    # The windiest checkpoint, to compare with the brief's table by hand.
+    # The windiest checkpoint, to compare with the assignment's table by hand.
     route, checkpoint = max(
         ((route, checkpoint) for route in routes for checkpoint in route["checkpoints"]),
         key=lambda pair: pair[1]["weather"]["effective_wind_mph"],

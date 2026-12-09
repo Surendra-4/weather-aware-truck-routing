@@ -1,4 +1,4 @@
-"""Miles by level, average risk and the coloured map segments (PLAN.md M2.5)."""
+"""Miles by level, average risk and the coloured map segments."""
 
 from datetime import UTC, datetime
 

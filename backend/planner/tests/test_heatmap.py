@@ -1,4 +1,4 @@
-"""Heatmap service and endpoint: 49 hourly severities per grid point (PLAN.md M4.3)."""
+"""Heatmap service and endpoint: 49 hourly severities per grid point."""
 
 from datetime import UTC, datetime, timedelta
 

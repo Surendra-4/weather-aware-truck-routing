@@ -1,4 +1,4 @@
-"""The grid of heatmap cells around a plan's routes (PLAN.md M2.7, rules in 6.9)."""
+"""The grid of heatmap cells around a plan's routes."""
 
 import math
 import time

@@ -1,4 +1,4 @@
-"""Distances, positions on a line, line simplification and Web Mercator (PLAN.md M2.2)."""
+"""Distances, positions on a line, line simplification and Web Mercator."""
 
 import math
 import random
@@ -20,7 +20,7 @@ from planner.domain.units import meters_to_miles
 
 
 def _flat(points):
-    """Project points to flat metres around their mean latitude (PLAN.md 6.6)."""
+    """Project points to flat metres around their mean latitude."""
     mean_lat = math.radians(sum(lat for lat, _ in points) / len(points))
     return [
         (

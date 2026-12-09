@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the provider smoke checks described in PLAN.md.
+"""Ask each outside provider one real question and say whether the answer is usable.
 
 The checks deliberately print compact summaries only. In particular, provider
 request URLs and response bodies are never printed because TomTom credentials

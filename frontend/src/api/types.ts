@@ -1,4 +1,4 @@
-// Types that mirror the API contract in PLAN.md section 8. JSON is snake_case,
+// Types that mirror what the API sends and takes. JSON is snake_case,
 // timestamps are UTC ISO-8601 ending in "Z", and units are miles, mph, lb and
 // inches per hour.
 

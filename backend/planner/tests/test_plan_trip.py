@@ -1,4 +1,4 @@
-"""The plan service with fake providers, and its computing time (PLAN.md M4.1 and M7.2)."""
+"""The plan service with fake providers, and its computing time."""
 
 import math
 from datetime import UTC, datetime, timedelta
