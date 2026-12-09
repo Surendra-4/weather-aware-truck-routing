@@ -1,4 +1,4 @@
-"""Place suggestions: TomTom, Photon behind it, and the service that picks (PLAN.md M3.2)."""
+"""Place suggestions: TomTom, Photon behind it, and the service that picks."""
 
 import re
 import traceback

@@ -23,6 +23,3 @@ dist/
 # Playwright
 test-results/
 playwright-report/
-
-# Design tool: local cache
-.impeccable/hook.cache.json

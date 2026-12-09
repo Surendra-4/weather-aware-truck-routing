@@ -1,4 +1,4 @@
-"""Open-Meteo forecast client, with HTTP mocked by ``responses`` (PLAN.md M3.3)."""
+"""Open-Meteo forecast client, with HTTP mocked by ``responses``."""
 
 import json
 from datetime import UTC, datetime, timedelta, timezone

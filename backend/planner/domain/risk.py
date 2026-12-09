@@ -1,6 +1,6 @@
 """Risk classification of weather, and the continuous severity used by the heatmap.
 
-All thresholds come from the brief's risk table and load rules and live here:
+All thresholds come from the assignment's risk table and load rules and live here:
 
     Condition   Low     Moderate    High        Severe      No Travel
     Wind (mph)  < 25    25–34       35–44       45–54       >= 55
@@ -8,7 +8,7 @@ All thresholds come from the brief's risk table and load rules and live here:
     Snow (in/h) < 0.5   0.5–1.0     1.0–2.0     2.0–3.0     > 3.0
 
 A value that sits on a boundary belongs to the higher level, except at the top
-of the rain and snow columns, which the brief writes as "greater than".
+of the rain and snow columns, which the assignment writes as "greater than".
 """
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ def _load_rule(wind: float, load_lb: float) -> str | None:
 def classify_weather(
     wind_mph: float, gust_mph: float, rain_in_hr: float, snow_in_hr: float, load_lb: float
 ) -> RiskAssessment:
-    """Apply the brief's risk table and load rules to one checkpoint's weather.
+    """Apply the assignment's risk table and load rules to one checkpoint's weather.
 
     Wind is the higher of sustained wind and gust. The checkpoint's level is the
     worst of its wind level (after the load rules), rain level and snow level.

@@ -1,4 +1,4 @@
-"""The committed browser-test fixtures must match what the services produce (PLAN.md M4.4)."""
+"""The committed browser-test fixtures must match what the services produce."""
 
 import json
 

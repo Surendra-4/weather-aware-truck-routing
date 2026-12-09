@@ -1,4 +1,4 @@
-"""The continuous 0-1 severity drawn by the heatmap (PLAN.md M2.7, rules in 6.8)."""
+"""The continuous 0-1 severity drawn by the heatmap."""
 
 import math
 import random
@@ -15,7 +15,7 @@ SNOWS = [step * 0.25 for step in range(15)]  # 0 to 3.5 in/hr
 
 
 def _score(wind, gust, rain, snow, load_lb) -> float:
-    """Return the unrounded 0-4 score of PLAN.md 6.8 from the module's own score lines."""
+    """Return the unrounded 0-4 score from the module's own score lines."""
     wind_score = risk._score(max(wind, gust), risk.WIND_MPH)
     load_rule = classify_weather(wind, gust, rain, snow, load_lb).load_rule
     if load_rule == "L2":
@@ -152,7 +152,7 @@ def test_severity_stays_between_0_and_1_with_two_decimals(load_lb):
 
 
 def test_whole_part_of_the_score_is_the_classified_level():
-    """Away from the thresholds, floor(score) equals the level score of PLAN.md 6.3."""
+    """Away from the thresholds, floor(score) equals the level score."""
     rng = random.Random(20261208)
     seen = set()
     for _ in range(200):

@@ -230,7 +230,7 @@ run_api() {
   fi
   [[ -n "$api_domain" ]] || fail 'could not find the API production address in the Vercel output'
   api_answers "$api_domain" \
-    || fail "https://$api_domain/api/health did not answer like this API. See PLAN.md section 9.6 (Django not detected, or deployment protection)."
+    || fail "https://$api_domain/api/health did not answer like this API. Either Vercel did not detect Django, or deployment protection is on for the project."
   API_DOMAIN="https://$api_domain"
   export API_DOMAIN
   write_frontend_rewrite "$api_domain"

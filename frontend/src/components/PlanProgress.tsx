@@ -4,7 +4,7 @@ import { formatMileNumber } from '../lib/format'
 
 /**
  * What the routing service usually takes to find three truck routes, in
- * seconds, as measured on the hosted site (PROGRESS.md, "The wait for a plan").
+ * seconds, as measured on the hosted site.
  */
 const USUAL_ROUTES_S = [3, 6] as const
 /** A step that has taken this many seconds is past its usual time, and the page says so. */

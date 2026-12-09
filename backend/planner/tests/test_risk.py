@@ -1,4 +1,4 @@
-"""Risk classification: the brief's threshold table and load rules (PLAN.md M2.3)."""
+"""Risk classification: the assignment's threshold table and load rules."""
 
 import pytest
 

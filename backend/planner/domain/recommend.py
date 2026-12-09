@@ -1,9 +1,9 @@
 """Which route to recommend, and why.
 
-The brief prefers, in order: fewest Severe miles, fewest High miles, lowest
+The assignment prefers, in order: fewest Severe miles, fewest High miles, lowest
 average risk, shortest travel time. Two things are added around that list:
 
-* No Travel miles are compared first. The brief does not rank them, but a route
+* No Travel miles are compared first. The assignment does not rank them, but a route
   that cannot be driven must never beat one that can.
 * Average risk within ``AVG_RISK_TIE_TOLERANCE`` of the best counts as a tie,
   so that travel time decides between routes whose risk is practically equal.

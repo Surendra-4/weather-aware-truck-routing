@@ -11,7 +11,7 @@ interface CheckpointTableProps {
 
 /**
  * Every checkpoint of the selected route with the raw values behind its level,
- * so any classification can be checked against the brief's table by eye.
+ * so any classification can be checked against the assignment's table by eye.
  */
 export function CheckpointTable({ routeId, checkpoints, onSelect }: CheckpointTableProps) {
   const zone = checkpoints.length > 0 ? timeZoneName(checkpoints[0].eta) : ''

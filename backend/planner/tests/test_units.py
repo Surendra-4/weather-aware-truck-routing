@@ -1,4 +1,4 @@
-"""Units, constants, risk levels, forecast series and errors (PLAN.md M2.1)."""
+"""Units, constants, risk levels, forecast series and errors."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -38,7 +38,7 @@ def test_miles_and_metres_convert_both_ways():
     assert meters_to_miles(miles_to_meters(1_003.4)) == pytest.approx(1_003.4)
 
 
-# ---- constants the brief and the plan fix ----
+# ---- constants fixed by the assignment and by the providers' limits ----
 
 
 @pytest.mark.parametrize(
@@ -62,7 +62,7 @@ def test_miles_and_metres_convert_both_ways():
         ("ROUTE_CACHE_TTL_S", 600),
         ("SUGGEST_CACHE_TTL_S", 600),
         ("HEATMAP_MAX_CELLS", 150),
-        # Differs from PLAN.md on purpose: 360 intervals for the whole plan, not 120 a route.
+        # For all the routes of a plan together.
         ("MAX_INTERVALS_PER_PLAN", 360),
     ],
 )
@@ -105,7 +105,7 @@ def test_there_are_exactly_five_risk_levels():
     ]
 
 
-# ---- weather at an hour (PLAN.md 6.5) ----
+# ---- weather at an hour ----
 
 
 def test_sample_at_reads_the_values_stamped_with_that_hour():
