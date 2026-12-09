@@ -68,7 +68,7 @@ export function LocationInput({
   }
 
   return (
-    <div className="field location-field">
+    <div className="field">
       <label htmlFor={id}>{label}</label>
       <input
         id={id}

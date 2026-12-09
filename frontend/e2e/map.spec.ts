@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { debugState, mapView, openApp } from './helpers'
+import { debugState, mapView, openApp, planTrip } from './helpers'
 
 test('the map loads a real MapLibre canvas without console errors', async ({ page }) => {
   const errors: string[] = []
@@ -21,6 +21,7 @@ test('the map loads a real MapLibre canvas without console errors', async ({ pag
   expect(state.layers).toEqual([
     'heatmap',
     'routes-hit',
+    'routes-unselected-casing',
     'routes-unselected',
     'routes-selected-casing',
     'routes-selected',
@@ -44,11 +45,18 @@ test('the page opens with the trip form, the map and the data credits', async ({
   )
 })
 
-test('the legend names all five levels and the heatmap ramp', async ({ page }) => {
+test('the legend names all five levels, and the heatmap ramp once there is a plan', async ({
+  page,
+}) => {
   await openApp(page)
 
   const legend = page.getByLabel('Map legend')
-  for (const name of ['Low', 'Moderate', 'High', 'Severe', 'No Travel', 'Forecast heatmap']) {
+  for (const name of ['Low', 'Moderate', 'High', 'Severe', 'No Travel']) {
     await expect(legend).toContainText(name)
   }
+  // There is no heatmap to read the ramp against until a trip is planned.
+  await expect(legend).not.toContainText('Forecast heatmap')
+
+  await planTrip(page)
+  await expect(legend).toContainText('Forecast heatmap')
 })

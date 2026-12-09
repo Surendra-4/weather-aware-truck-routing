@@ -45,7 +45,7 @@ test('submitting shows a loading state, then the recommendation, notices and one
   await expect(page.getByRole('button', { name: 'Plan trip' })).toBeEnabled()
 })
 
-test('a route card shows time, distance, arrival, miles at each level and average risk', async ({
+test('every route shows time and distance; the selected one adds arrival, miles and average risk', async ({
   page,
 }) => {
   await openApp(page)
@@ -54,6 +54,8 @@ test('a route card shows time, distance, arrival, miles at each level and averag
   const card = page.locator('.route-card', { hasText: 'Route B' })
   await expect(card).toContainText('2 h 12 min')
   await expect(card).toContainText('110 mi')
+  // The rest belongs to the selected route.
+  await card.click()
   await expect(card).toContainText('Arrives')
   await expect(card).toContainText('Low 85 mi')
   await expect(card).toContainText('Severe 25 mi')

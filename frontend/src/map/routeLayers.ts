@@ -1,26 +1,27 @@
 import type { Feature, FeatureCollection, LineString } from 'geojson'
-import type { FilterSpecification, LayerSpecification } from 'maplibre-gl'
+import type { ExpressionSpecification, FilterSpecification, LayerSpecification } from 'maplibre-gl'
 import type { Checkpoint, RiskLevel, RoutePlan } from '../api/types'
 import { formatDuration, formatMiles } from '../lib/format'
-import { riskColors, riskLabels } from '../lib/risk'
-import { levelColor } from './colors'
+import { riskLabels } from '../lib/risk'
+import { INK, levelColor } from './colors'
 
 export const ROUTES_SOURCE = 'routes'
 
 /** Route layer ids, bottom to top. */
 export const routeLayerIds = [
   'routes-hit',
+  'routes-unselected-casing',
   'routes-unselected',
   'routes-selected-casing',
   'routes-selected',
 ] as const
 
-export interface RouteProperties {
+interface RouteProperties {
   route_id: string
   level: RiskLevel
 }
 
-export type RouteCollection = FeatureCollection<LineString, RouteProperties>
+type RouteCollection = FeatureCollection<LineString, RouteProperties>
 
 /** One line feature per risk-coloured segment of every route. */
 export function routeCollection(routes: RoutePlan[]): RouteCollection {
@@ -47,8 +48,17 @@ export function unselectedFilter(routeId: string | null): FilterSpecification {
 const roundLine = { 'line-cap': 'round', 'line-join': 'round' } as const
 
 /**
- * Route layers, bottom to top. Selecting a route only changes the filters:
- * the other routes draw thin and faded, the selected one wide over a white casing.
+ * A size in pixels that grows from a zoomed-out map (a whole trip on a phone)
+ * to a close one, so lines and checkpoints never swell into one band.
+ */
+export function byZoom(far: number, near: number): ExpressionSpecification {
+  return ['interpolate', ['linear'], ['zoom'], 3, far, 6, near]
+}
+
+/**
+ * Route layers, bottom to top. Every route is a level-coloured line inside an
+ * ink casing, as a road is drawn in an atlas. Selecting a route only changes the filters: the selected one
+ * draws wider, on top of the others.
  */
 export function routeLayers(selected: string | null): LayerSpecification[] {
   return [
@@ -61,12 +71,20 @@ export function routeLayers(selected: string | null): LayerSpecification[] {
       paint: { 'line-width': 18, 'line-opacity': 0 },
     },
     {
+      id: 'routes-unselected-casing',
+      type: 'line',
+      source: ROUTES_SOURCE,
+      filter: unselectedFilter(selected),
+      layout: roundLine,
+      paint: { 'line-color': INK, 'line-width': byZoom(3.5, 5) },
+    },
+    {
       id: 'routes-unselected',
       type: 'line',
       source: ROUTES_SOURCE,
       filter: unselectedFilter(selected),
       layout: roundLine,
-      paint: { 'line-color': levelColor, 'line-width': 4, 'line-opacity': 0.55 },
+      paint: { 'line-color': levelColor, 'line-width': byZoom(2, 3) },
     },
     {
       id: 'routes-selected-casing',
@@ -74,7 +92,7 @@ export function routeLayers(selected: string | null): LayerSpecification[] {
       source: ROUTES_SOURCE,
       filter: selectedFilter(selected),
       layout: roundLine,
-      paint: { 'line-color': '#ffffff', 'line-width': 9 },
+      paint: { 'line-color': INK, 'line-width': byZoom(6.5, 9) },
     },
     {
       id: 'routes-selected',
@@ -82,7 +100,7 @@ export function routeLayers(selected: string | null): LayerSpecification[] {
       source: ROUTES_SOURCE,
       filter: selectedFilter(selected),
       layout: roundLine,
-      paint: { 'line-color': levelColor, 'line-width': 6 },
+      paint: { 'line-color': levelColor, 'line-width': byZoom(4.5, 6) },
     },
   ]
 }
@@ -98,7 +116,7 @@ export function badgeCheckpoint(route: RoutePlan): Checkpoint {
   )
 }
 
-/** A clickable badge with the route letter, travel time, distance and worst level. */
+/** A clickable badge with the route letter, travel time and distance. */
 export function routeBadge(route: RoutePlan, onSelect: (routeId: string) => void): HTMLElement {
   const badge = document.createElement('button')
   badge.type = 'button'
@@ -113,7 +131,6 @@ export function routeBadge(route: RoutePlan, onSelect: (routeId: string) => void
   const letter = document.createElement('span')
   letter.className = 'route-badge-letter'
   letter.textContent = route.id
-  letter.style.background = riskColors[route.summary.worst_level]
 
   const text = document.createElement('span')
   text.className = 'route-badge-text'
@@ -128,14 +145,12 @@ export function routeBadge(route: RoutePlan, onSelect: (routeId: string) => void
   return badge
 }
 
-/** A pin for the trip's origin or destination. */
+/** A pin for the trip's origin (a disc) or destination (a square). */
 export function placePin(kind: 'origin' | 'destination', label: string): HTMLElement {
   const pin = document.createElement('div')
   pin.className = `place-pin place-pin-${kind}`
   pin.title = label
   pin.setAttribute('role', 'img')
   pin.setAttribute('aria-label', `${kind === 'origin' ? 'Origin' : 'Destination'}: ${label}`)
-  // A symbol, not a letter: letters would be confused with the route letters A, B and C.
-  pin.textContent = kind === 'origin' ? '●' : '■'
   return pin
 }

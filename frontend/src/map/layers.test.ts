@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import plan from '../../e2e/fixtures/plan.json'
 import type { Checkpoint, TripPlan } from '../api/types'
-import { checkpointCollection, checkpointPopup, setByText } from './checkpointLayers'
+import {
+  checkpointCollection,
+  checkpointPopup,
+  etaLabelFilter,
+  placeCollection,
+  setByText,
+} from './checkpointLayers'
 import { badgeCheckpoint, routeCollection, selectedFilter, unselectedFilter } from './routeLayers'
 
 // Importing the fixture as a TripPlan also checks that it still matches the API types.
@@ -47,6 +53,63 @@ describe('checkpoint features', () => {
       fixture.routes[0].checkpoints[0].lat,
     ])
     expect(first.properties.eta_label).toMatch(/\d{1,2}:\d{2}/)
+  })
+
+  it('marks the two ends of each route, which the place labels speak for', () => {
+    const ends = checkpointCollection([routeB]).features.map((feature) => feature.properties.edge)
+    expect(ends).toEqual([true, false, false, false, false, true])
+    expect(etaLabelFilter('B', true)).toEqual([
+      'all',
+      ['==', ['get', 'route_id'], 'B'],
+      ['!', ['get', 'edge']],
+      ['==', ['get', 'upright'], true],
+    ])
+  })
+
+  it('tells a stretch that runs north-south from one that runs east-west', () => {
+    const along = (step: { lat: number; lon: number }) => ({
+      ...routeB,
+      checkpoints: routeB.checkpoints.map((checkpoint, index) => ({
+        ...checkpoint,
+        lat: 40 + step.lat * index,
+        lon: -100 + step.lon * index,
+      })),
+    })
+    const upright = (route: typeof routeB) =>
+      checkpointCollection([route]).features.map((feature) => feature.properties.upright)
+
+    expect(new Set(upright(along({ lat: 0.3, lon: 0.1 })))).toEqual(new Set([true]))
+    expect(new Set(upright(along({ lat: 0.1, lon: 0.3 })))).toEqual(new Set([false]))
+  })
+
+  it("labels both ends of every route with the place and that route's time", () => {
+    const places = placeCollection(fixture).features
+    expect(places).toHaveLength(fixture.routes.length * 2)
+    const [from, to] = places.filter((feature) => feature.properties.route_id === 'B')
+    expect(from.properties.label).toMatch(
+      new RegExp(`^${fixture.trip.origin.label.split(',')[0]}\\n\\d{1,2}:\\d{2}`),
+    )
+    expect(to.geometry.coordinates).toEqual([
+      routeB.checkpoints.at(-1)!.lon,
+      routeB.checkpoints.at(-1)!.lat,
+    ])
+    expect(placeCollection(null).features).toEqual([])
+  })
+
+  it('sets a place label below its pin when the route leaves the pin northwards', () => {
+    // A route that runs due north: it leaves the origin northwards and reaches the
+    // destination from the south.
+    const north = {
+      ...routeB,
+      checkpoints: routeB.checkpoints.map((checkpoint, index) => ({
+        ...checkpoint,
+        lat: 40 + 0.3 * index,
+        lon: -100,
+      })),
+    }
+    const [from, to] = placeCollection({ ...fixture, routes: [north] }).features
+    expect(from.properties.anchor).toBe('top')
+    expect(to.properties.anchor).toBe('bottom')
   })
 })
 

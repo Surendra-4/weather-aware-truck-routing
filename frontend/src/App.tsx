@@ -10,6 +10,7 @@ import { Notices } from './components/Notices'
 import { PlanError } from './components/PlanError'
 import { RecommendationBanner } from './components/RecommendationBanner'
 import { RouteList } from './components/RouteList'
+import { StripGuide } from './components/StripGuide'
 import { TripForm } from './components/TripForm'
 import { useHeatmap } from './hooks/useHeatmap'
 import { useTripPlan } from './hooks/useTripPlan'
@@ -72,7 +73,9 @@ function App() {
   }, [controller, plan, heatmap])
 
   useEffect(() => {
-    if (plan) results.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+    if (!plan) return
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    results.current?.scrollIntoView?.({ block: 'start', behavior: still ? 'auto' : 'smooth' })
   }, [plan])
 
   /** The driver picked a route on the map. The controller has already highlighted it. */
@@ -94,7 +97,10 @@ function App() {
 
   return (
     <div className="app-shell">
-      <aside className={`panel${sheetOpen ? '' : ' collapsed'}`} aria-label="Trip planner">
+      <aside
+        className={`panel${sheetOpen ? '' : ' collapsed'}${plan ? '' : ' no-plan'}`}
+        aria-label="Trip planner"
+      >
         <button
           type="button"
           className="sheet-handle"
@@ -107,9 +113,6 @@ function App() {
         </button>
         <div className="panel-content" id="panel-content">
           <header className="brand">
-            <span className="brand-mark" aria-hidden="true">
-              TR
-            </span>
             <h1>Weather-Aware Truck Routing</h1>
           </header>
           <p className="lede">
@@ -128,11 +131,17 @@ function App() {
           {status === 'error' && error && (
             <PlanError error={error} retryIn={retryIn} onRetry={retry} />
           )}
+          {!plan && <StripGuide />}
           {plan && (
             <div className="results" ref={results}>
               <RecommendationBanner recommendation={plan.recommendation} />
               <Notices plan={plan} />
-              <RouteList routes={plan.routes} selectedId={selected} onSelect={selectRoute} />
+              <RouteList
+                routes={plan.routes}
+                selectedId={selected}
+                onSelect={selectRoute}
+                onOpenCheckpoint={openCheckpoint}
+              />
               {route && (
                 <CheckpointTable
                   routeId={route.id}
@@ -147,7 +156,7 @@ function App() {
       </aside>
       <main className="map-panel">
         <MapView onController={setController} onRouteSelect={routePickedOnMap} />
-        <Legend />
+        <Legend heatmap={Boolean(plan)} />
         {plan && (
           <div className="map-overlay-bottom" ref={mapOverlay}>
             <ForecastSlider

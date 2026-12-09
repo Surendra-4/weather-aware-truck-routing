@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { NETWORK_MESSAGE, isAbortError, planTrip } from '../api/client'
 import { ApiError, type PlanRequest, type TripPlan } from '../api/types'
 
-export type PlanStatus = 'idle' | 'loading' | 'ready' | 'error'
+type PlanStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 /** The longest the page waits before a provider is asked again by itself. */
 const MAX_AUTO_RETRY_WAIT_S = 60
 /** A plan normally takes 5 to 35 seconds. Past this the request is treated as lost. */
-export const PLAN_TIMEOUT_MS = 90_000
+const PLAN_TIMEOUT_MS = 90_000
 
 interface PlanState {
   status: PlanStatus

@@ -3,6 +3,17 @@ import { riskColors } from '../lib/risk'
 
 export { riskColors }
 
+// The page's ink and paper (src/index.css). Map paint cannot read CSS variables.
+export const INK = '#111111'
+export const PAPER = '#ffffff'
+const INK_3 = '#6b6b6b'
+
+/** A "#rrggbb" colour at an opacity, as "rgba(r,g,b,a)". */
+function tint(hex: string, alpha: number): string {
+  const channels = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16))
+  return `rgba(${channels.join(',')},${alpha})`
+}
+
 /** Paint expression that colours a feature by its `level` property. */
 export const levelColor: ExpressionSpecification = [
   'match',
@@ -17,7 +28,7 @@ export const levelColor: ExpressionSpecification = [
   riskColors.severe,
   'no_travel',
   riskColors.no_travel,
-  '#7a8580',
+  INK_3,
 ]
 
 /**
@@ -25,12 +36,12 @@ export const levelColor: ExpressionSpecification = [
  * API returns, so the ramp runs through the same colours as the five levels.
  */
 export const heatRamp: [number, string][] = [
-  [0, 'rgba(46,158,91,0)'],
-  [0.06, 'rgba(46,158,91,0.35)'],
-  [0.25, 'rgba(242,194,48,0.6)'],
-  [0.5, 'rgba(242,140,40,0.7)'],
-  [0.75, 'rgba(215,53,43,0.8)'],
-  [1, 'rgba(123,45,142,0.85)'],
+  [0, tint(riskColors.low, 0)],
+  [0.06, tint(riskColors.low, 0.35)],
+  [0.25, tint(riskColors.moderate, 0.6)],
+  [0.5, tint(riskColors.high, 0.7)],
+  [0.75, tint(riskColors.severe, 0.8)],
+  [1, tint(riskColors.no_travel, 0.85)],
 ]
 
 /** The same ramp as a CSS gradient, for the legend. */

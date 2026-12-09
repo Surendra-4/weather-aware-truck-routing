@@ -9,12 +9,17 @@ import type {
 import type { HeatmapGrid, TripPlan } from '../api/types'
 import {
   CHECKPOINTS_SOURCE,
-  ETA_LABEL_LAYER,
+  ETA_LABELS,
+  PLACES_SOURCE,
+  PLACE_LABEL_LAYER,
   checkpointCollection,
   checkpointLayerIds,
   checkpointLayers,
   checkpointPopup,
-  etaLabelLayer,
+  etaLabelFilter,
+  etaLabelLayers,
+  placeCollection,
+  placeLabelLayer,
 } from './checkpointLayers'
 import { interpolateFrame } from './heatmapFrames'
 import {
@@ -78,8 +83,18 @@ const MAX_HOUR = 48
 const DEFAULT_CELL_SIZE_M = 24_000
 /** Pixels a route badge floats above its checkpoint. */
 const BADGE_OFFSET: [number, number] = [0, -14]
-const SELECTED_LAYERS = ['routes-selected-casing', 'routes-selected', 'checkpoints-selected']
-const UNSELECTED_LAYERS = ['routes-unselected', 'checkpoints-unselected']
+/** The place label layer exists only when the basemap has fonts. */
+const SELECTED_LAYERS = [
+  'routes-selected-casing',
+  'routes-selected',
+  'checkpoints-selected',
+  PLACE_LABEL_LAYER,
+]
+const UNSELECTED_LAYERS = [
+  'routes-unselected-casing',
+  'routes-unselected',
+  'checkpoints-unselected',
+]
 
 /**
  * A font the basemap can draw text with, or null when it has no fonts.
@@ -172,18 +187,7 @@ export class MapController {
 
   /** Draw a plan's routes and checkpoints, select the recommended route and fit the camera. */
   showPlan(plan: TripPlan): void {
-    this.plan = plan
-    this.selected = plan.routes.find((route) => route.recommended)?.id ?? plan.routes[0]?.id ?? null
-    this.closePopup()
-    // The heatmap on screen belongs to the previous plan. Clear it until the new one arrives.
-    this.severity = []
-    this.heat = heatmapCollection([])
-    this.hour = 0
-    this.writeAttributes()
-    if (this.ready) {
-      this.source(HEAT_SOURCE)?.setData(this.heat)
-      this.drawPlan(true)
-    }
+    this.replacePlan(plan)
   }
 
   /**
@@ -270,17 +274,7 @@ export class MapController {
 
   /** Remove the plan and the heatmap from the map. */
   clear(): void {
-    this.plan = null
-    this.selected = null
-    this.severity = []
-    this.heat = heatmapCollection([])
-    this.hour = 0
-    this.closePopup()
-    this.writeAttributes()
-    if (this.ready) {
-      this.source(HEAT_SOURCE)?.setData(this.heat)
-      this.drawPlan(false)
-    }
+    this.replacePlan(null)
   }
 
   /** Free the WebGL context and every listener. */
@@ -299,7 +293,7 @@ export class MapController {
       HEAT_LAYER,
       ...routeLayerIds,
       ...checkpointLayerIds,
-      ETA_LABEL_LAYER,
+      ...ETA_LABELS.map((labels) => labels.id),
     ])
     const layers = this.ready
       ? this.map
@@ -347,6 +341,23 @@ export class MapController {
   }
 
   // ---- internals ----
+
+  /** Swap the plan on the map for another one, or for none. */
+  private replacePlan(plan: TripPlan | null): void {
+    this.plan = plan
+    this.selected =
+      plan?.routes.find((route) => route.recommended)?.id ?? plan?.routes[0]?.id ?? null
+    this.closePopup()
+    // The heatmap on screen belongs to the previous plan. Clear it until the new one arrives.
+    this.severity = []
+    this.heat = heatmapCollection([])
+    this.hour = 0
+    this.writeAttributes()
+    if (this.ready) {
+      this.source(HEAT_SOURCE)?.setData(this.heat)
+      this.drawPlan(plan !== null)
+    }
+  }
 
   private source(id: string): GeoJSONSource | undefined {
     return this.map.getSource(id) as GeoJSONSource | undefined
@@ -418,10 +429,14 @@ export class MapController {
     map.addSource(HEAT_SOURCE, { type: 'geojson', data: this.heat })
     map.addSource(ROUTES_SOURCE, { type: 'geojson', data: routeCollection([]) })
     map.addSource(CHECKPOINTS_SOURCE, { type: 'geojson', data: checkpointCollection([]) })
+    map.addSource(PLACES_SOURCE, { type: 'geojson', data: placeCollection(null) })
 
     for (const layer of routeLayers(this.selected)) map.addLayer(layer)
     for (const layer of checkpointLayers(this.selected)) map.addLayer(layer)
-    if (font) map.addLayer(etaLabelLayer(this.selected, font))
+    if (font) {
+      for (const layer of etaLabelLayers(this.selected, font)) map.addLayer(layer)
+      map.addLayer(placeLabelLayer(this.selected, font))
+    }
     map.addLayer(heatmapLayer(this.cellSizeM), firstSymbolLayer ?? routeLayerIds[0])
     map.setLayoutProperty(HEAT_LAYER, 'visibility', this.heatVisible ? 'visible' : 'none')
   }
@@ -430,6 +445,7 @@ export class MapController {
     const routes = this.plan?.routes ?? []
     this.source(ROUTES_SOURCE)?.setData(routeCollection(routes))
     this.source(CHECKPOINTS_SOURCE)?.setData(checkpointCollection(routes))
+    this.source(PLACES_SOURCE)?.setData(placeCollection(this.plan))
     this.drawMarkers()
     this.applySelection()
     if (fit && routes.length) this.fitToRoutes()
@@ -441,8 +457,11 @@ export class MapController {
       badge.classList.toggle('selected', routeId === this.selected)
     }
     if (!this.ready) return
-    for (const id of [...SELECTED_LAYERS, ETA_LABEL_LAYER]) {
+    for (const id of SELECTED_LAYERS) {
       if (this.map.getLayer(id)) this.map.setFilter(id, selectedFilter(this.selected))
+    }
+    for (const { id, upright } of ETA_LABELS) {
+      if (this.map.getLayer(id)) this.map.setFilter(id, etaLabelFilter(this.selected, upright))
     }
     for (const id of UNSELECTED_LAYERS) this.map.setFilter(id, unselectedFilter(this.selected))
   }
@@ -501,6 +520,9 @@ export class MapController {
       bounds.extend([west, south])
       bounds.extend([east, north])
     }
+    // On a phone the sheet under the map changes height when a plan arrives.
+    // The map learns its new size here, before the routes are fitted to it.
+    this.map.resize()
     const { clientWidth, clientHeight } = this.container
     // Less padding on a small map, so the routes are not squeezed into its middle.
     const edge = Math.max(16, Math.min(64, Math.floor(Math.min(clientWidth, clientHeight) / 10)))
