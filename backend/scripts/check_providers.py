@@ -130,6 +130,77 @@ def check_photon() -> tuple[bool, str]:
     )
 
 
+SUGGEST_QUERIES = ("chi", "chic", "new y", "los an", "san f", "dal", "1600 pennsylvania ave")
+PLACE_LAYERS = ("city", "locality", "district", "county", "state")
+
+
+def _photon_labels(query: str, **extra) -> tuple[float, list[str]]:
+    """Ask Photon for places in North America. Return the seconds it took and what it found."""
+    params: list[tuple[str, str]] = [
+        ("q", query),
+        ("limit", str(extra.pop("limit", 6))),
+        ("lang", "en"),
+        ("bbox", "-168,14,-52,72"),
+    ]
+    params += [("layer", layer) for layer in extra.pop("layers", ())]
+    started = time.monotonic()
+    response = requests.get(
+        PHOTON, timeout=10, params=params, headers={"User-Agent": "truck-routing-demo/1.0"}
+    )
+    seconds = time.monotonic() - started
+    labels = []
+    for feature in response.json().get("features", []):
+        props = feature.get("properties") or {}
+        kind = f"{props.get('type')}/{props.get('osm_value')}"
+        name = props.get("name") or props.get("street") or ""
+        labels.append(f"{name}, {props.get('state') or props.get('country')} [{kind}]")
+    return seconds, labels
+
+
+def _tomtom_labels(query: str) -> tuple[float, list[str]]:
+    """Ask TomTom's search-as-you-type for places. Return the seconds it took and what it found."""
+    started = time.monotonic()
+    response = requests.get(
+        f"{TOMTOM}/search/2/search/{quote(query, safe='')}.json",
+        timeout=10,
+        params={
+            "key": _env("TOMTOM_API_KEY"),
+            "typeahead": "true",
+            "limit": 6,
+            "countrySet": "US,CA,MX",
+            # Places and addresses, no shops or sights.
+            "idxSet": "Geo,PAD,Addr,Str",
+        },
+    )
+    seconds = time.monotonic() - started
+    labels = []
+    for result in response.json().get("results", []):
+        address = result.get("address") or {}
+        labels.append(
+            f"{address.get('freeformAddress')} [{result.get('entityType') or result.get('type')}]"
+        )
+    return seconds, labels
+
+
+def compare_suggestions() -> int:
+    """Print what each place search answers for a few half-typed names, and how fast.
+
+    For choosing parameters by eye. Nothing is checked, and no URL is printed.
+    """
+    for query in SUGGEST_QUERIES:
+        print(f"\n{query!r}")
+        try:
+            for name, (seconds, labels) in (
+                ("photon as used", _photon_labels(query)),
+                ("photon, places only", _photon_labels(query, layers=PLACE_LAYERS, limit=10)),
+                ("tomtom typeahead", _tomtom_labels(query)),
+            ):
+                print(f"  {name} ({seconds:.2f} s): " + " | ".join(labels))
+        except (requests.RequestException, ValueError):
+            print("  request failed")
+    return 0
+
+
 def check_geocode() -> tuple[bool, str]:
     key = _env("TOMTOM_API_KEY")
     if not key:
@@ -313,7 +384,14 @@ def main() -> int:
         action="store_true",
         help="time TomTom alone: both trips, with two alternatives and with none",
     )
+    parser.add_argument(
+        "--suggest",
+        action="store_true",
+        help="print what Photon and TomTom answer for half-typed place names, and how fast",
+    )
     args = parser.parse_args()
+    if args.suggest:
+        return compare_suggestions()
     if args.route_timing:
         for long_route in (False, True):
             for alternatives in (2, 0):

@@ -16,7 +16,12 @@ from rest_framework.negotiation import BaseContentNegotiation
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from planner.domain.constants import SUGGEST_MAX_CHARS, SUGGEST_MIN_CHARS
+from planner.domain.constants import (
+    SUGGEST_BROWSER_TTL_S,
+    SUGGEST_MAX_CHARS,
+    SUGGEST_MIN_CHARS,
+    SUGGEST_SHARED_TTL_S,
+)
 from planner.domain.models import PlanTimings
 from planner.errors import PlannerError
 from planner.exceptions import error_json, error_response, parse_json
@@ -198,7 +203,15 @@ class SuggestView(PlannerAPIView):
                 },
             )
         source, places = geocode.suggest(query)
-        return Response(suggest_json(query, source, places))
+        response = Response(suggest_json(query, source, places))
+        if places:
+            # The same text finds the same places all day, so a browser and the
+            # hosting provider's cache may answer for the server. An empty
+            # answer is not kept: it may only mean a provider was down.
+            response["Cache-Control"] = (
+                f"public, max-age={SUGGEST_BROWSER_TTL_S}, s-maxage={SUGGEST_SHARED_TTL_S}"
+            )
+        return response
 
 
 def not_found(request) -> JsonResponse:

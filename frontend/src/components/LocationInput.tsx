@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
 import type { Place } from '../api/types'
-import { SUGGEST_MIN_CHARS, useLocationSuggest } from '../hooks/useLocationSuggest'
+import { CITY_MIN_CHARS, SUGGEST_MIN_CHARS, useLocationSuggest } from '../hooks/useLocationSuggest'
 
 interface LocationInputProps {
   /** Used for the input's id and for the ids of its list and options. */
@@ -13,6 +13,18 @@ interface LocationInputProps {
   error?: string
   onTextChange: (text: string) => void
   onPick: (place: Place) => void
+}
+
+/** A place's label with its name set apart from where it is, so a list of them can be scanned. */
+function PlaceName({ label }: { label: string }) {
+  const comma = label.indexOf(', ')
+  if (comma < 0) return <b>{label}</b>
+  return (
+    <>
+      <b>{label.slice(0, comma)}</b>
+      <span>{label.slice(comma)}</span>
+    </>
+  )
 }
 
 /**
@@ -37,7 +49,11 @@ export function LocationInput({
   const { results, loading } = useLocationSuggest(picked ? '' : text)
 
   const listId = `${id}-list`
-  const showList = open && !picked && text.trim().length >= SUGGEST_MIN_CHARS
+  const typed = text.trim().length
+  // Two letters are enough for a city. With fewer than three, nothing else is
+  // searched, so there is nothing to say when no city matches.
+  const showList =
+    open && !picked && typed >= CITY_MIN_CHARS && (typed >= SUGGEST_MIN_CHARS || results.length > 0)
   const active = Math.min(highlighted, results.length - 1)
 
   const choose = (place: Place) => {
@@ -95,10 +111,6 @@ export function LocationInput({
       />
       {showList && (
         <ul id={listId} className="suggestions" role="listbox" aria-label={`${label} suggestions`}>
-          {loading && <li className="suggestions-note">Searching…</li>}
-          {!loading && results.length === 0 && (
-            <li className="suggestions-note">No places found</li>
-          )}
           {results.map((place, index) => (
             <li
               key={`${place.label}:${place.lat}:${place.lon}`}
@@ -111,9 +123,14 @@ export function LocationInput({
               onClick={() => choose(place)}
               onMouseEnter={() => setHighlighted(index)}
             >
-              {place.label}
+              <PlaceName label={place.label} />
             </li>
           ))}
+          {/* Under the places already found, so the list does not jump when more arrive. */}
+          {loading && <li className="suggestions-note">Searching…</li>}
+          {!loading && results.length === 0 && (
+            <li className="suggestions-note">No places found</li>
+          )}
         </ul>
       )}
       {error && (

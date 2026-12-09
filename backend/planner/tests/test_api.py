@@ -923,6 +923,34 @@ def test_suggest_returns_the_query_the_source_and_rounded_places(suggest_service
     assert suggest_service == ["chic"]
 
 
+def test_a_suggest_answer_with_places_may_be_kept_by_browsers_and_the_hosts_cache(
+    suggest_service,
+):
+    response = Client().get("/api/geocode/suggest", {"q": "chic"})
+
+    assert response["Cache-Control"] == "public, max-age=3600, s-maxage=86400"
+
+
+def test_an_empty_suggest_answer_is_not_kept_by_anyone(monkeypatch):
+    # It may only mean that a provider was down for a moment.
+    monkeypatch.setattr("planner.views.geocode.suggest", lambda query: ("photon", []))
+
+    response = Client().get("/api/geocode/suggest", {"q": "chic"})
+
+    assert response.status_code == 200
+    assert "Cache-Control" not in response
+
+
+def test_a_failed_suggest_answer_is_not_kept_by_anyone(monkeypatch):
+    monkeypatch.setattr(
+        "planner.views.geocode.suggest", raising(PlannerError("geocoding_unavailable"))
+    )
+
+    response = Client().get("/api/geocode/suggest", {"q": "chic"})
+
+    assert "Cache-Control" not in response
+
+
 def test_suggest_without_matches_is_a_200_with_an_empty_list(monkeypatch):
     monkeypatch.setattr("planner.views.geocode.suggest", lambda query: ("tomtom", []))
 

@@ -81,7 +81,8 @@ def test_photon_request_matches_the_plan(api):
     request = api.calls[0].request
     assert request.method == "GET"
     assert request.url.split("?")[0] == PHOTON_URL
-    assert _query(request) == {"q": "chica", "limit": "6", "lang": "en", "bbox": "-168,14,-52,72"}
+    # Twice as many as are shown: some of what Photon finds is dropped.
+    assert _query(request) == {"q": "chica", "limit": "12", "lang": "en", "bbox": "-168,14,-52,72"}
     assert request.headers["User-Agent"] == "truck-routing-demo/1.0"
     assert request.req_kwargs["timeout"] == 3
 
@@ -93,10 +94,11 @@ def test_photon_features_become_labelled_places(api):
 
     # The fixture also holds a repeated label, a feature with nothing to show
     # and a street in London. None of them is suggested.
+    # The address does not begin with what was typed, so it follows the two that do.
     assert places == [
         CHICAGO,
-        Place("233 South Wacker Drive, Chicago, Illinois, United States", 41.8789, -87.6359),
         Place("Chicago Heights, Illinois, United States", 41.5061, -87.6356),
+        Place("233 South Wacker Drive, Chicago, Illinois, United States", 41.8789, -87.6359),
     ]
 
 
@@ -163,6 +165,68 @@ def test_photon_keeps_at_most_6_suggestions(api):
     assert [place.label for place in places] == [f"Springfield {number}" for number in range(6)]
 
 
+@pytest.mark.parametrize("kind", ["county", "state", "country", "other"])
+def test_photon_results_that_are_not_a_place_to_drive_to_are_dropped(api, kind):
+    _photon_answers(
+        api,
+        _feature(name="Dallas", state="Iowa", type=kind),
+        _feature(name="Dallas", state="Texas", type="city"),
+    )
+
+    places = photon.suggest("dal")
+
+    assert [place.label for place in places] == ["Dallas, Texas"]
+
+
+@pytest.mark.parametrize("kind", ["city", "district", "locality", "street", "house", None])
+def test_photon_keeps_towns_neighbourhoods_and_addresses(api, kind):
+    _photon_answers(api, _feature(name="Port of Los Angeles", state="California", type=kind))
+
+    assert len(photon.suggest("port of")) == 1
+
+
+def test_photon_results_that_begin_with_the_typed_text_come_first(api):
+    _photon_answers(
+        api,
+        _feature(name="West Chicago", state="Illinois"),
+        _feature(name="Chico", state="California"),
+        _feature(name="North Chicago", state="Illinois"),
+        _feature(name="Chicago", state="Illinois"),
+    )
+
+    places = photon.suggest("chic")
+
+    # Photon's own order is kept inside each group.
+    assert [place.label.split(",")[0] for place in places] == [
+        "Chico",
+        "Chicago",
+        "West Chicago",
+        "North Chicago",
+    ]
+
+
+def test_photon_compares_the_typed_text_without_accents_or_case(api):
+    _photon_answers(
+        api,
+        _feature(name="Mont-Tremblant", state="Quebec"),
+        _feature(name="Montréal", state="Quebec"),
+    )
+
+    places = photon.suggest("montre")
+
+    assert places[0].label == "Montréal, Quebec"
+
+
+def test_six_suggestions_are_kept_after_what_cannot_be_driven_to_is_dropped(api):
+    counties = [_feature(name=f"Dallas {n}", state="Iowa", type="county") for n in range(5)]
+    cities = [_feature(name=f"Dallas City {n}", state="Texas", type="city") for n in range(7)]
+    _photon_answers(api, *counties, *cities)
+
+    places = photon.suggest("dal")
+
+    assert [place.label for place in places] == [f"Dallas City {n}, Texas" for n in range(6)]
+
+
 def test_photon_without_matches_is_an_empty_list(api):
     _photon_answers(api)
 
@@ -183,7 +247,7 @@ def test_photon_rejecting_the_bounding_box_is_asked_again_without_it(api):
 
     first, second = (call.request for call in api.calls)
     assert "bbox" in _query(first)
-    assert _query(second) == {"q": "paris", "limit": "6", "lang": "en"}
+    assert _query(second) == {"q": "paris", "limit": "12", "lang": "en"}
     # Without the box, results are kept by country instead.
     assert [place.label for place in places] == [
         "Paris, Texas, United States",

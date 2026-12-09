@@ -1,42 +1,114 @@
 import { useEffect, useState } from 'react'
 import { fetchSuggestions, isAbortError } from '../api/client'
 import type { Place } from '../api/types'
+import { fold, loadCities, type CityIndex } from '../lib/cities'
 import { useDebouncedValue } from './useDebouncedValue'
 
+/** The fewest characters the city list is searched for. */
+export const CITY_MIN_CHARS = 2
+/** The fewest characters the server searches for. */
 export const SUGGEST_MIN_CHARS = 3
+/** How many places a field offers. */
+export const SUGGEST_LIMIT = 6
 
-interface Answer {
-  query: string
-  results: Place[]
+/** What the server answered for a text, kept for as long as the page is open. */
+const answers = new Map<string, Place[]>()
+
+/** The text as the server is asked for it, so "Chicago " and "chicago" share one answer. */
+const asked = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase()
+
+/** Ask the server for places, once per text. */
+async function serverPlaces(text: string, signal?: AbortSignal): Promise<Place[]> {
+  const query = asked(text)
+  const known = answers.get(query)
+  if (known) return known
+  const { results } = await fetchSuggestions(query, signal)
+  answers.set(query, results)
+  return results
 }
+
+/** True if two places are the same town under two spellings of its label. */
+function samePlace(a: Place, b: Place): boolean {
+  const name = (place: Place) => fold(place.label.split(',')[0])
+  return name(a) === name(b) && Math.abs(a.lat - b.lat) < 0.25 && Math.abs(a.lon - b.lon) < 0.25
+}
+
+/** Cities first, then what the server found that is not among them. */
+function merged(cities: Place[], others: Place[]): Place[] {
+  const extra = others.filter((other) => !cities.some((city) => samePlace(city, other)))
+  return [...cities, ...extra].slice(0, SUGGEST_LIMIT)
+}
+
+/** True if the city list alone does not fill the list, so the server is worth asking. */
+const needsServer = (text: string, cities: Place[]) =>
+  text.trim().length >= SUGGEST_MIN_CHARS && cities.length < SUGGEST_LIMIT
+
+/**
+ * The first place for typed text, or null: what "Plan trip" plans with when
+ * text was typed and nothing was picked from the list.
+ */
+export async function firstPlace(text: string): Promise<Place | null> {
+  const typed = text.trim()
+  const index = await loadCities().catch(() => null)
+  const [city] = typed.length >= CITY_MIN_CHARS && index ? index.search(typed, 1) : []
+  if (city || typed.length < SUGGEST_MIN_CHARS) return city ?? null
+  return (await serverPlaces(typed).catch(() => []))[0] ?? null
+}
+
+/** Clear what the server is remembered to have answered. For tests. */
+export const forgetAnswers = () => answers.clear()
 
 /**
  * Place suggestions for what the driver has typed.
  *
- * A request goes out once typing has paused for 250 ms and there are at least
- * three characters. `results` always belong to the text as it is now: while a
- * newer request is on its way they are empty and `loading` is true, so an
- * answer for earlier text can never be picked by mistake.
+ * Cities come from a list the page holds, so they appear with each keystroke,
+ * largest first. The server is asked for addresses and small towns only when
+ * the cities do not fill the list, once typing has paused for 250 ms and there
+ * are at least three characters; every answer is kept, so a text is asked for
+ * once.
+ *
+ * While an answer is on its way, places from the last answer stay in the list
+ * as long as they still contain the text. Nothing is ever offered that does
+ * not match the text as it is now.
  */
 export function useLocationSuggest(text: string): { results: Place[]; loading: boolean } {
-  const query = useDebouncedValue(text.trim())
-  const [answer, setAnswer] = useState<Answer | null>(null)
-  const searchable = query.length >= SUGGEST_MIN_CHARS
+  const typed = text.trim()
+  const [index, setIndex] = useState<CityIndex | null>(null)
+  // What the server last answered, and for which text.
+  const [answer, setAnswer] = useState<{ query: string; results: Place[] } | null>(null)
 
   useEffect(() => {
-    if (!searchable) return
+    let wanted = true
+    // Without the list the server is still asked, as it always was.
+    void loadCities().then(
+      (loaded) => wanted && setIndex(loaded),
+      () => undefined,
+    )
+    return () => {
+      wanted = false
+    }
+  }, [])
+
+  const cities = index && typed.length >= CITY_MIN_CHARS ? index.search(typed, SUGGEST_LIMIT) : []
+  const query = useDebouncedValue(needsServer(typed, cities) ? asked(typed) : '')
+
+  useEffect(() => {
+    if (!query) return
     const controller = new AbortController()
-    fetchSuggestions(query, controller.signal)
-      .then((response) => setAnswer({ query, results: response.results }))
+    serverPlaces(query, controller.signal)
+      .then((results) => setAnswer({ query, results }))
       .catch((error: unknown) => {
-        // A cancelled request says nothing about this query; a failed one means no suggestions.
+        // A cancelled request says nothing about this text; a failed one means no more places.
         if (!isAbortError(error)) setAnswer({ query, results: [] })
       })
     return () => controller.abort()
-  }, [query, searchable])
+  }, [query])
 
-  const typed = text.trim()
-  if (typed.length < SUGGEST_MIN_CHARS) return { results: [], loading: false }
-  const current = answer !== null && answer.query === typed
-  return { results: current ? answer.results : [], loading: !current }
+  if (!needsServer(typed, cities)) return { results: cities, loading: false }
+  const known =
+    answers.get(asked(typed)) ?? (answer?.query === asked(typed) ? answer.results : null)
+  if (known) return { results: merged(cities, known), loading: false }
+  // Still waiting: what the last answer held is shown if it still fits the text.
+  const fits = (place: Place) => fold(place.label).includes(fold(typed))
+  return { results: merged(cities, answer?.results.filter(fits) ?? []), loading: true }
 }

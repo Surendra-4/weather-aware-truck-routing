@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { fetchSuggestions } from '../api/client'
 import type { Place, PlanRequest } from '../api/types'
-import { SUGGEST_MIN_CHARS } from '../hooks/useLocationSuggest'
+import { firstPlace } from '../hooks/useLocationSuggest'
 import {
   localDateTimeToIso,
   nextQuarterHour,
@@ -60,16 +59,6 @@ function fromServer(details: Record<string, string>): FieldErrors {
   return errors
 }
 
-/** The first suggestion for typed text, or null when there is none. */
-async function firstSuggestion(text: string): Promise<Place | null> {
-  if (text.trim().length < SUGGEST_MIN_CHARS) return null
-  try {
-    return (await fetchSuggestions(text.trim())).results[0] ?? null
-  } catch {
-    return null
-  }
-}
-
 /**
  * The trip form: origin, destination, departure, load weight and sampling interval.
  * It stays on screen after a plan loads, so one value can be changed and the
@@ -124,7 +113,7 @@ export function TripForm({ onSubmit, busy, serverErrors = {}, onPlaces, onDraft 
     // Text that was typed but not picked from the list is resolved to its first suggestion.
     setResolving(true)
     const [from, to] = await Promise.all(
-      [origin, destination].map((field) => field.place ?? firstSuggestion(field.text)),
+      [origin, destination].map((field) => field.place ?? firstPlace(field.text)),
     )
     setResolving(false)
     if (from) setOrigin({ text: from.label, place: from })
