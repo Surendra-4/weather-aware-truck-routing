@@ -1,4 +1,4 @@
-"""Place suggestions: Photon first, TomTom when Photon cannot answer."""
+"""Place suggestions: TomTom first, Photon when TomTom cannot answer."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import logging
 from django.core.cache import cache
 
 from planner.clients import photon, tomtom
-from planner.domain.constants import SUGGEST_CACHE_TTL_S, SUGGEST_LIMIT
+from planner.domain.constants import SUGGEST_CACHE_TTL_S
 from planner.domain.models import Place
 from planner.errors import PlannerError
 
@@ -16,12 +16,17 @@ logger = logging.getLogger(__name__)
 
 
 def suggest(query: str) -> tuple[str, list[Place]]:
-    """Return the provider that answered ("photon" or "tomtom") and its places.
+    """Return the provider that answered ("tomtom" or "photon") and its places.
 
-    Photon with results wins. If Photon has none or fails, TomTom is asked. If
-    Photon simply had no matches and TomTom fails, the answer is an empty list.
-    Only when both providers fail is ``geocoding_unavailable`` raised. Answers
-    from a working provider are cached; failures are not.
+    TomTom with results wins: it answers in a fraction of a second and ranks
+    towns by size. If it has none or fails, Photon is asked, which is free of
+    any quota but takes seconds. If TomTom simply had no matches and Photon
+    fails, the answer is an empty list. Only when both providers fail is
+    ``geocoding_unavailable`` raised. Answers from a working provider are
+    cached; failures are not.
+
+    The page finds cities in a list of its own and asks here only for what
+    that list does not hold, so this is called for addresses and small towns.
     """
     normalized = query.strip().lower()
     # Hashed, because a cache key may not contain spaces or commas.
@@ -30,25 +35,25 @@ def suggest(query: str) -> tuple[str, list[Place]]:
     if cached is not None:
         return cached
 
-    photon_failed = False
+    tomtom_failed = False
     try:
-        places = photon.suggest(normalized)
+        places = tomtom.suggest(normalized)
     except PlannerError as error:
-        logger.warning("Photon place search failed (%s). Asking TomTom.", error.code)
+        logger.warning("TomTom place search failed (%s). Asking Photon.", error.code)
         places = []
-        photon_failed = True
+        tomtom_failed = True
     if places:
-        result = ("photon", places)
+        result = ("tomtom", places)
     else:
         try:
-            result = ("tomtom", tomtom.geocode(normalized)[:SUGGEST_LIMIT])
+            result = ("photon", photon.suggest(normalized))
         except PlannerError as error:
-            if photon_failed:
+            if tomtom_failed:
                 raise
             logger.warning(
-                "TomTom place search failed (%s) after Photon found nothing. Answering no places.",
+                "Photon place search failed (%s) after TomTom found nothing. Answering no places.",
                 error.code,
             )
-            return "photon", []
+            return "tomtom", []
     cache.set(key, result, SUGGEST_CACHE_TTL_S)
     return result

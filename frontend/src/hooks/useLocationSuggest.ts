@@ -10,6 +10,14 @@ export const CITY_MIN_CHARS = 2
 export const SUGGEST_MIN_CHARS = 3
 /** How many places a field offers. */
 export const SUGGEST_LIMIT = 6
+/** How long typing must pause before the server is asked, when no city fits the text. */
+export const SEARCH_PAUSE_MS = 250
+/**
+ * The same when cities are already on offer. A driver who is typing a city
+ * picks it and the server is never asked; one who stops and looks further is
+ * after something the list does not hold.
+ */
+export const SEARCH_PAUSE_WITH_CITIES_MS = 700
 
 /** What the server answered for a text, kept for as long as the page is open. */
 const answers = new Map<string, Place[]>()
@@ -63,9 +71,9 @@ export const forgetAnswers = () => answers.clear()
  *
  * Cities come from a list the page holds, so they appear with each keystroke,
  * largest first. The server is asked for addresses and small towns only when
- * the cities do not fill the list, once typing has paused for 250 ms and there
- * are at least three characters; every answer is kept, so a text is asked for
- * once.
+ * the cities do not fill the list, once there are at least three characters
+ * and typing has paused: briefly when no city fits, for longer when some do.
+ * Every answer is kept, so a text is asked for once.
  *
  * While an answer is on its way, places from the last answer stay in the list
  * as long as they still contain the text. Nothing is ever offered that does
@@ -90,7 +98,10 @@ export function useLocationSuggest(text: string): { results: Place[]; loading: b
   }, [])
 
   const cities = index && typed.length >= CITY_MIN_CHARS ? index.search(typed, SUGGEST_LIMIT) : []
-  const query = useDebouncedValue(needsServer(typed, cities) ? asked(typed) : '')
+  const query = useDebouncedValue(
+    needsServer(typed, cities) ? asked(typed) : '',
+    cities.length ? SEARCH_PAUSE_WITH_CITIES_MS : SEARCH_PAUSE_MS,
+  )
 
   useEffect(() => {
     if (!query) return
