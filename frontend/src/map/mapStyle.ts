@@ -6,10 +6,10 @@ const OPEN_FREE_MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron'
 export const isE2E = import.meta.env.VITE_E2E === '1'
 
 /** One background layer and no network requests, for the browser tests. */
-export const blankStyle: StyleSpecification = {
+const blankStyle: StyleSpecification = {
   version: 8,
   sources: {},
-  layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#e8ecea' } }],
+  layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f3f3f1' } }],
 }
 
 /** OpenStreetMap raster tiles, used when the vector style cannot be loaded. */

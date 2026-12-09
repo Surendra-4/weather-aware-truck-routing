@@ -1,15 +1,23 @@
 :root {
-  --ink: #14251e;
-  --muted: #5a6a61;
-  --line: #d8e0d9;
-  --paper: #f8faf8;
-  --green: #1f5b47;
-  --lime: #d8ed75;
-  --orange: #b85a1c;
-  --danger: #9e3f23;
-  --panel-width: 420px;
+  --panel-width: 450px;
+  --panel-pad-top: 22px;
   --sheet-height: 45dvh;
-  --sheet-handle-height: 56px;
+  --sheet-handle-height: 48px;
+}
+
+/* A small label in the condensed width: field names, column heads, the map key. */
+.field label,
+.field legend,
+.forecast-head span,
+.legend-heat > span:first-child,
+.checkpoint-wrap h3 {
+  color: var(--ink-2);
+  font-size: 0.75rem;
+  font-stretch: var(--condensed);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1rem;
+  text-transform: uppercase;
 }
 
 /* ---- Layout: a panel beside the map; on narrow screens a sheet under it ---- */
@@ -23,7 +31,7 @@
 
 .panel {
   background: var(--paper);
-  border-right: 1px solid var(--line);
+  border-right: 2px solid var(--ink);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -35,10 +43,13 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 16px;
   min-height: 0;
   overflow-y: auto;
-  padding: 22px 24px 18px;
+  padding: var(--panel-pad-top) 26px 18px;
+  /* Anything positioned inside scrolls with the content instead of escaping to the panel. */
+  position: relative;
+  scrollbar-color: var(--ink) transparent;
+  scrollbar-width: thin;
 }
 
 .sheet-handle {
@@ -46,7 +57,7 @@
 }
 
 .map-panel {
-  background: #e8ecea;
+  background: var(--ground);
   min-height: 0;
   min-width: 0;
   position: relative;
@@ -59,6 +70,12 @@
 }
 
 @media (max-width: 1023px) {
+  :root {
+    /* Fields a thumb can hit. */
+    --control-height: 44px;
+    --panel-pad-top: 16px;
+  }
+
   .app-shell {
     display: flex;
     flex-direction: column;
@@ -70,17 +87,21 @@
   }
 
   .panel {
-    border-radius: 14px 14px 0 0;
     border-right: 0;
-    border-top: 1px solid var(--line);
-    box-shadow: 0 -8px 24px #14251e1f;
+    border-top: 2px solid var(--ink);
     flex: 0 0 var(--sheet-height);
     order: 1;
     overflow: hidden;
   }
 
+  /* Before the first plan the sheet is as tall as the form, so "Plan trip" is on screen. */
+  .panel.no-plan {
+    flex: 0 1 auto;
+    max-height: min(72dvh, 520px);
+  }
+
   .panel.collapsed {
-    flex-basis: var(--sheet-handle-height);
+    flex: 0 0 var(--sheet-handle-height);
   }
 
   .panel.collapsed .panel-content {
@@ -91,101 +112,79 @@
     align-items: center;
     background: var(--paper);
     border: 0;
-    border-bottom: 1px solid var(--line);
-    color: var(--green);
+    border-bottom: 1px solid var(--rule-soft);
     display: flex;
     flex: none;
-    flex-direction: column;
-    font-size: 12px;
+    font-size: 0.8125rem;
+    font-stretch: var(--condensed);
     font-weight: 600;
-    gap: 6px;
+    gap: 10px;
     height: var(--sheet-handle-height);
     justify-content: center;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
     width: 100%;
   }
 
+  .sheet-handle:focus-visible {
+    outline-offset: -4px;
+  }
+
   .sheet-grip {
-    background: #b9c6bd;
-    border-radius: 2px;
+    background: var(--ink);
     height: 4px;
-    width: 40px;
+    width: 28px;
   }
 
   .panel-content {
-    padding: 14px 18px 16px;
+    padding: var(--panel-pad-top) 18px 16px;
   }
 }
 
 /* ---- Panel header ---- */
 
 .brand {
-  align-items: center;
-  display: flex;
-  gap: 10px;
+  border-bottom: var(--rule) solid var(--ink);
+  padding-bottom: 12px;
 }
 
 .brand h1 {
-  font-size: 17px;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
+  font-size: 0.8125rem;
+  font-stretch: var(--expanded);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
   margin: 0;
-}
-
-.brand-mark {
-  align-items: center;
-  background: var(--green);
-  border-radius: 8px;
-  color: #fff;
-  display: flex;
-  flex: none;
-  font-family: 'Space Mono', monospace;
-  font-size: 12px;
-  height: 28px;
-  justify-content: center;
-  width: 28px;
+  text-transform: uppercase;
 }
 
 .lede {
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.45;
-  margin: -6px 0 0;
-}
-
-.eyebrow {
-  color: var(--orange);
-  font-family: 'Space Mono', monospace;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  margin: 0;
-  text-transform: uppercase;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  margin: 10px 0 0;
 }
 
 /* ---- Trip form ---- */
 
 .trip-form {
-  display: flex;
-  flex-direction: column;
-  gap: 13px;
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
 }
 
 .field {
   border: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   margin: 0;
   min-width: 0;
   padding: 0;
   position: relative;
 }
 
-.field label,
 .field legend {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
+  margin-bottom: 4px;
   padding: 0;
 }
 
@@ -193,58 +192,89 @@
 .field input:not([type]),
 .field input[type='number'],
 .field input[type='datetime-local'] {
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--ink);
-  font-size: 14px;
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  border-radius: 0;
+  /* 16px, so a phone does not zoom the page when a field takes focus. */
+  font-size: 1rem;
+  font-weight: 500;
+  height: var(--control-height);
   min-width: 0;
-  padding: 11px 12px;
+  padding: 0 10px;
   width: 100%;
 }
 
-.field input:focus-visible {
-  border-color: var(--green);
-  outline: 2px solid #b8d7c8;
+/* The browser's date and time field is wide; the condensed width keeps the time in view. */
+.field input[type='datetime-local'] {
+  font-stretch: var(--condensed);
+}
+
+.field input::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
 }
 
 .field input[aria-invalid='true'] {
-  border-color: var(--danger);
+  border-width: 3px;
+  padding: 0 8.5px;
 }
 
 .field-error {
-  color: var(--danger);
-  font-size: 12px;
+  font-size: 0.8125rem;
+  font-weight: 600;
   margin: 0;
 }
 
 .form-grid {
+  align-items: start;
   display: grid;
   gap: 12px;
-  grid-template-columns: 1fr 1fr;
+  grid-template-areas:
+    'depart load'
+    'interval submit';
+  grid-template-columns: 1.3fr 1fr;
+}
+
+.field-depart {
+  grid-area: depart;
+}
+
+.field-load {
+  grid-area: load;
+}
+
+.field-interval {
+  grid-area: interval;
+}
+
+.form-grid .primary-button {
+  align-self: end;
+  grid-area: submit;
 }
 
 .suggestions {
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: 0 12px 30px #233c2c2e;
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
   left: 0;
   list-style: none;
   margin: 0;
   max-height: 240px;
   overflow-y: auto;
-  padding: 5px;
+  padding: 0;
   position: absolute;
   right: 0;
-  top: 68px;
+  /* Under the input: label line, gap and field, less the shared border. */
+  top: calc(1rem + 4px + var(--control-height) - var(--line));
   z-index: 8;
 }
 
 .suggestions li {
-  border-radius: 5px;
-  font-size: 13px;
-  padding: 9px;
+  border-top: 1px solid var(--rule-soft);
+  padding: 9px 10px;
+}
+
+.suggestions li:first-child {
+  border-top: 0;
 }
 
 .suggestions li[role='option'] {
@@ -252,36 +282,40 @@
 }
 
 .suggestions li.active {
-  background: #e4efe6;
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .suggestions-note {
-  color: var(--muted);
+  color: var(--ink-2);
 }
 
 .segmented-options {
-  background: #e6eee8;
-  border-radius: 8px;
+  border: var(--line) solid var(--ink);
   display: grid;
-  gap: 3px;
   grid-template-columns: repeat(3, 1fr);
-  padding: 3px;
+  height: var(--control-height);
 }
 
 .segmented-options label {
-  border-radius: 6px;
-  color: var(--green);
+  border-left: var(--line) solid var(--ink);
+  color: var(--ink);
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  padding: 8px 4px;
-  text-align: center;
+  display: grid;
+  font-size: 0.875rem;
+  font-stretch: var(--condensed);
+  letter-spacing: 0;
+  place-items: center;
+  text-transform: none;
+}
+
+.segmented-options label:first-child {
+  border-left: 0;
 }
 
 .segmented-options label.selected {
-  background: #fff;
-  box-shadow: 0 1px 3px #14251e26;
-  color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .segmented-options input {
@@ -292,235 +326,379 @@
 }
 
 .segmented-options label:has(input:focus-visible) {
-  outline: 2px solid var(--green);
-  outline-offset: 1px;
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+  z-index: 1;
 }
 
 .primary-button,
 .secondary-button {
-  border: 0;
-  border-radius: 8px;
-  font-size: 14px;
+  border: var(--line) solid var(--ink);
   font-weight: 700;
-  padding: 12px 15px;
 }
 
 .primary-button {
-  background: var(--green);
-  color: #fff;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 1rem;
+  height: var(--control-height);
+  padding: 0 16px;
+}
+
+.primary-button:hover:not(:disabled) {
+  background: var(--ink-2);
+}
+
+.primary-button:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .primary-button:disabled {
-  opacity: 0.6;
+  background: var(--ground);
+  border-color: var(--ink-3);
+  color: var(--ink-2);
+  cursor: progress;
 }
 
 .secondary-button {
-  background: #e6eee8;
-  color: var(--green);
+  background: var(--paper);
+  font-size: 0.875rem;
+  padding: 7px 14px;
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .secondary-button:disabled {
-  opacity: 0.55;
-}
-
-button:focus-visible {
-  outline: 3px solid #1f5b4780;
-  outline-offset: 2px;
+  border-color: var(--ink-3);
+  color: var(--ink-3);
+  cursor: default;
 }
 
 /* ---- Plan state ---- */
 
 .plan-status {
-  color: var(--muted);
-  font-size: 13px;
-  margin: 0;
+  border-top: var(--rule) solid var(--rule-soft);
+  font-size: 0.875rem;
+  margin: 20px 0 0;
+  padding-top: 12px;
+  position: relative;
+}
+
+/* The section rule itself shows that the plan is on its way. */
+.plan-status::before {
+  animation: plan-sweep 1.3s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate;
+  background: var(--ink);
+  content: '';
+  height: var(--rule);
+  left: 0;
+  position: absolute;
+  top: calc(-1 * var(--rule));
+  width: 28%;
+}
+
+@keyframes plan-sweep {
+  to {
+    transform: translateX(257.2%);
+  }
+}
+
+.api-error,
+.form-errors {
+  align-items: center;
+  border: var(--line) solid var(--ink);
+  border-top-width: var(--rule);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+  gap: 8px 12px;
+  justify-content: space-between;
+  padding: 10px 12px;
 }
 
 .api-error {
-  align-items: center;
-  background: #fff1ec;
-  border: 1px solid #f1c7b5;
-  border-radius: 8px;
-  color: var(--danger);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 13px;
-  gap: 8px 12px;
-  justify-content: space-between;
-  padding: 11px 13px;
+  margin-top: 20px;
 }
 
-.api-error .secondary-button {
-  background: #fff;
-  color: var(--danger);
-  padding: 7px 12px;
+.api-error-countdown {
+  color: var(--ink-2);
 }
 
-.form-errors {
-  background: #fff1ec;
-  border: 1px solid #f1c7b5;
-  border-radius: 8px;
-  color: var(--danger);
-  font-size: 12px;
-  padding: 9px 11px;
+/* ---- Before the first plan: how a strip is read ---- */
+
+.strip-guide {
+  border-top: var(--rule) solid var(--ink);
+  margin-top: 24px;
+  padding-top: 12px;
 }
 
-/* ---- Results ---- */
-
-.results {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  /* Leaves a little air above the banner when the panel scrolls to it. */
-  scroll-margin-top: 12px;
+.strip-guide p {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  margin: 0 0 12px;
+  max-width: 46ch;
 }
 
-.recommendation {
-  border-radius: 10px;
-  padding: 15px 16px;
-}
-
-.recommendation.ok {
-  background: #e3f0e2;
-}
-
-.recommendation.caution {
-  background: #fff0d9;
-}
-
-.recommendation.no_travel {
-  background: #f8e1e3;
-}
-
-.recommendation h2 {
-  font-size: 16px;
-  line-height: 1.3;
-  margin: 7px 0;
-}
-
-.recommendation ul {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-  margin: 8px 0 0;
-  padding-left: 17px;
-}
-
-.notices {
-  color: var(--muted);
+.strip-guide ol {
   display: grid;
-  font-size: 12px;
-  gap: 5px;
-  line-height: 1.45;
+  font-size: 0.75rem;
+  font-stretch: var(--condensed);
+  font-weight: 500;
+  grid-template-columns: repeat(5, 1fr);
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.notice-warning {
+/* Five cells that touch, so the key itself looks like a strip. */
+.strip-guide li i {
+  border-bottom: 1px solid var(--ink);
+  border-top: 1px solid var(--ink);
+  display: block;
+  height: 16px;
+  margin-bottom: 5px;
+}
+
+.strip-guide li:first-child i {
+  border-left: 1px solid var(--ink);
+}
+
+.strip-guide li:last-child i {
+  border-right: 1px solid var(--ink);
+}
+
+/* ---- Results ---- */
+
+.results {
+  margin-top: 24px;
+  /* Leaves a little air above the recommendation when the panel scrolls to it. */
+  scroll-margin-top: 12px;
+}
+
+.recommendation {
+  align-items: start;
+  border-top: var(--rule) solid var(--ink);
+  display: grid;
+  gap: 14px;
+  grid-template-columns: auto 1fr;
+  padding-top: 14px;
+}
+
+/* The three outcomes step up in weight: open, boxed, inverted. */
+.recommendation.caution {
+  background: var(--ground);
+  border: var(--line) solid var(--ink);
+  border-top-width: var(--rule);
+  padding: 14px;
+}
+
+.recommendation.no_travel {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 14px;
+}
+
+.recommendation-route {
+  background: var(--ink);
+  color: var(--paper);
+  display: grid;
+  font-size: 2rem;
+  font-stretch: var(--expanded);
+  font-weight: 700;
+  height: 56px;
+  line-height: 1;
+  place-items: center;
+  width: 56px;
+}
+
+.recommendation.no_travel .recommendation-route {
+  background: var(--paper);
   color: var(--ink);
 }
 
+.recommendation h2 {
+  font-size: 1.1875rem;
+  font-stretch: var(--semi-expanded);
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.recommendation ul {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 500;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.recommendation.no_travel ul {
+  color: var(--rule-soft);
+}
+
+.notices {
+  color: var(--ink-2);
+  display: grid;
+  font-size: 0.8125rem;
+  gap: 4px;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.notice-warning {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ---- Route strips: every route on one mile scale ---- */
+
 .route-list {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
+  border-top: var(--rule) solid var(--ink);
+  margin-top: 20px;
 }
 
 .route-card {
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  color: var(--ink);
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--ink);
   display: grid;
-  gap: 9px;
-  padding: 13px;
+  gap: 7px;
+  padding: 10px 0 11px;
   text-align: left;
   width: 100%;
 }
 
-.route-card.selected {
-  border-color: var(--green);
-  box-shadow: 0 0 0 1px var(--green);
+.route-card:first-child {
+  border-top: 0;
 }
 
-.route-card-top {
+/* The tint runs into the panel margin, so the strips keep their left edge. */
+.route-card:hover {
+  background: var(--ground);
+  box-shadow:
+    -10px 0 0 var(--ground),
+    10px 0 0 var(--ground);
+}
+
+.route-head {
   align-items: center;
   display: flex;
-  font-size: 13px;
   gap: 9px;
 }
 
 .route-id {
-  align-items: center;
-  background: #edf3ed;
-  border-radius: 6px;
-  color: var(--green);
-  display: flex;
-  font-family: 'Space Mono', monospace;
-  font-size: 12px;
+  border: var(--line) solid var(--ink);
+  display: grid;
+  flex: none;
+  font-size: 0.8125rem;
   font-weight: 700;
-  height: 25px;
-  justify-content: center;
-  width: 25px;
+  height: 22px;
+  line-height: 1;
+  place-items: center;
+  width: 22px;
+}
+
+.route-card.selected .route-id {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.route-facts {
+  font-weight: 500;
+}
+
+.route-facts b {
+  font-weight: 600;
+}
+
+.route-card.selected .route-facts b {
+  font-weight: 700;
 }
 
 .recommended {
-  background: var(--lime);
-  border-radius: 4px;
-  font-size: 10px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.75rem;
+  font-stretch: var(--condensed);
   font-weight: 700;
-  padding: 3px 6px;
-}
-
-.route-rank {
-  color: var(--muted);
-  font-size: 11px;
+  letter-spacing: 0.05em;
   margin-left: auto;
+  padding: 2px 6px;
+  text-transform: uppercase;
 }
 
-.route-metrics {
+.route-strip-track {
+  display: block;
+}
+
+.route-strip {
+  box-shadow: 0 0 0 1px var(--ink);
   display: flex;
-  gap: 16px;
+  height: 7px;
+  position: relative;
+  transition: height 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.route-metrics > span {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.route-metrics b {
-  align-items: center;
-  display: flex;
-  font-size: 13px;
-}
-
-.route-metrics small,
-.route-arrival,
-.route-average {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.level-bar {
-  background: #edf3ed;
-  border-radius: 4px;
-  display: flex;
-  height: 8px;
-  overflow: hidden;
-}
-
-.level-bar i {
+.route-strip i {
   /* Even a short stretch of a severe level stays visible. */
-  min-width: 3px;
+  min-width: 1px;
+}
+
+.route-card.selected .route-strip {
+  height: 16px;
+}
+
+/* The selected strip is read by moving along it; a sideways drag must not scroll the page. */
+.route-card.selected .route-strip-track {
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+@media (pointer: coarse) {
+  /* A finger gets a target 44px tall around the 16px strip, without moving the rows. */
+  .route-card.selected .route-strip-track {
+    margin-block: -14px;
+    padding-block: 14px;
+  }
+}
+
+/* Where the pointer is on the selected strip. */
+.route-strip .strip-caret {
+  background: var(--ink);
+  bottom: -5px;
+  box-shadow: 0 0 0 1px var(--paper);
+  min-width: 0;
+  pointer-events: none;
+  position: absolute;
+  top: -5px;
+  transform: translateX(-1px);
+  width: 2px;
+}
+
+.route-note,
+.level-miles {
+  font-size: 0.8125rem;
+  font-stretch: var(--condensed);
+  font-weight: 500;
+}
+
+.route-note {
+  align-items: center;
+  color: var(--ink-2);
+  display: flex;
+  flex-wrap: wrap;
+  white-space: pre-wrap;
 }
 
 .level-miles {
   display: flex;
   flex-wrap: wrap;
-  font-size: 11px;
-  gap: 3px 12px;
+  gap: 2px 10px;
 }
 
 .level-miles > span,
@@ -530,94 +708,147 @@ button:focus-visible {
   white-space: nowrap;
 }
 
+/* A level's colour, outlined like a map key so yellow reads on white. */
 .risk-dot,
 .legend-dot {
-  border-radius: 50%;
+  border: 1px solid var(--ink);
   display: inline-block;
   flex: none;
-  height: 8px;
+  height: 10px;
   margin-right: 5px;
-  width: 8px;
+  width: 10px;
+}
+
+.strip-ruler {
+  border-top: var(--line) solid var(--ink);
+  color: var(--ink-2);
+  font-size: 0.75rem;
+  font-stretch: var(--condensed);
+  height: 22px;
+  position: relative;
+}
+
+/* A tick mark with its label centred under it. */
+.strip-ruler span {
+  line-height: 1;
+  padding-top: 9px;
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.strip-ruler span::before {
+  background: var(--ink);
+  content: '';
+  height: 6px;
+  left: 50%;
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  width: var(--line);
+}
+
+/* The first label starts at its mark and one at the far edge ends at its mark, so neither is cut off. */
+.strip-ruler span:first-child {
+  transform: none;
+}
+
+.strip-ruler span:first-child::before {
+  left: 0;
+  transform: none;
+}
+
+.strip-ruler span.flipped {
+  transform: translateX(-100%);
+}
+
+.strip-ruler span.flipped::before {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+/* ---- Checkpoint table ---- */
+
+.checkpoint-wrap {
+  margin-top: 20px;
 }
 
 .checkpoint-wrap h3 {
-  font-size: 14px;
-  margin: 2px 0 8px;
-}
-
-.table-scroll {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  max-height: 260px;
-  overflow: auto;
+  border-bottom: var(--rule) solid var(--ink);
+  color: var(--ink);
+  margin: 0;
+  padding-bottom: 6px;
 }
 
 .checkpoint-wrap table {
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 0.875rem;
+  font-stretch: var(--condensed);
   width: 100%;
 }
 
 .checkpoint-wrap th {
   background: var(--paper);
-  color: var(--muted);
-  font-size: 10px;
+  /* A shadow, because a collapsed border does not travel with a sticky cell. */
+  box-shadow: inset 0 -1px 0 var(--ink);
+  color: var(--ink-2);
+  font-size: 0.75rem;
   font-weight: 600;
-  padding: 7px 6px;
+  padding: 7px 8px 6px 0;
   position: sticky;
   text-align: left;
-  top: 0;
+  /* Up through the panel's top padding, so no row shows above the column heads. */
+  top: calc(-1 * var(--panel-pad-top));
+  vertical-align: bottom;
 }
 
 .checkpoint-wrap td {
-  border-top: 1px solid var(--line);
-  font-variant-numeric: tabular-nums;
-  padding: 7px 6px;
+  border-top: 1px solid var(--rule-soft);
+  font-weight: 500;
+  padding: 7px 8px 7px 0;
+  white-space: nowrap;
 }
 
 .checkpoint-wrap tbody tr {
-  background: #fff;
   cursor: pointer;
 }
 
-.checkpoint-wrap tbody tr:hover,
+.checkpoint-wrap tbody tr:hover {
+  background: var(--ground);
+}
+
 .checkpoint-wrap tbody tr:focus-visible {
-  background: #edf5ee;
-  outline: none;
+  background: var(--ground);
+  outline-offset: -2px;
+  outline-width: 2px;
 }
 
 .load-rule {
-  background: #edf3ed;
-  border-radius: 4px;
-  color: var(--green);
-  font-size: 9px;
+  border: 1px solid var(--ink);
+  font-size: 0.75rem;
   font-weight: 700;
-  margin-left: 5px;
-  padding: 1px 4px;
+  line-height: 1.2;
+  margin-left: 6px;
+  padding: 0 3px;
   text-decoration: none;
 }
 
 .attribution {
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.5;
+  color: var(--ink-2);
+  font-size: 0.75rem;
   margin: auto 0 0;
-  padding-top: 6px;
+  padding-top: 24px;
 }
 
-.attribution a {
-  color: var(--green);
-}
-
-/* ---- Over the map: legend, forecast slider, badges, pins, popup ---- */
+/* ---- Over the map: key, forecast slider, badges, pins, popup ---- */
 
 .map-legend {
-  background: #fffffff2;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  box-shadow: 0 6px 18px #233c2c14;
-  color: var(--ink);
-  font-size: 11px;
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 500;
   padding: 10px 12px;
   position: absolute;
   right: 12px;
@@ -628,7 +859,7 @@ button:focus-visible {
 .legend-levels {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 4px 14px;
   list-style: none;
   margin: 0;
   max-width: 250px;
@@ -642,25 +873,26 @@ button:focus-visible {
 }
 
 .legend-heat {
-  border-top: 1px solid var(--line);
-  color: var(--muted);
+  border-top: 1px solid var(--ink);
   display: grid;
-  gap: 4px;
-  margin-top: 8px;
+  gap: 5px;
+  margin-top: 9px;
   padding-top: 8px;
 }
 
 .legend-ramp {
   /* A light backing so the transparent end of the ramp reads as "nothing drawn". */
-  background-color: #eef1ef;
-  border-radius: 4px;
+  background-color: var(--ground);
+  border: 1px solid var(--ink);
   display: block;
-  height: 8px;
+  height: 10px;
 }
 
 .legend-ramp-ends {
+  color: var(--ink-2);
   display: flex;
-  font-size: 10px;
+  font-size: 0.75rem;
+  font-stretch: var(--condensed);
   justify-content: space-between;
 }
 
@@ -676,40 +908,88 @@ button:focus-visible {
 }
 
 .forecast {
-  background: #fffffff5;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 8px 22px #233c2c24;
-  padding: 11px 14px;
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  padding: 11px 14px 12px;
 }
 
 .forecast-head {
   align-items: baseline;
   display: flex;
-  font-size: 12px;
-  font-weight: 600;
+  gap: 12px;
   justify-content: space-between;
   margin-bottom: 6px;
 }
 
 .forecast-head strong {
-  color: var(--green);
-  font-variant-numeric: tabular-nums;
+  font-weight: 700;
 }
 
+/* The slider: a ruled line, a thicker run up to the chosen hour, a square thumb. */
 .forecast input[type='range'] {
-  accent-color: var(--green);
+  --thumb: 14px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
   display: block;
+  height: 24px;
   margin: 0;
   width: 100%;
 }
 
+.forecast input[type='range']::-webkit-slider-runnable-track {
+  background:
+    linear-gradient(var(--ink), var(--ink)) 0 50% /
+      calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--played, 0)) 6px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) 0 50% / 100% var(--line) no-repeat;
+  height: 24px;
+}
+
+.forecast input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  border-radius: 0;
+  box-sizing: border-box;
+  height: 24px;
+  width: var(--thumb);
+}
+
+.forecast input[type='range']::-moz-range-track {
+  background: var(--ink);
+  height: var(--line);
+}
+
+.forecast input[type='range']::-moz-range-progress {
+  background: var(--ink);
+  height: 6px;
+}
+
+.forecast input[type='range']::-moz-range-thumb {
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  border-radius: 0;
+  box-sizing: border-box;
+  height: 24px;
+  width: var(--thumb);
+}
+
+.forecast input[type='range']:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.forecast input[type='range']:focus-visible {
+  outline-offset: 3px;
+}
+
 .slider-scale {
-  color: var(--muted);
+  color: var(--ink-2);
   display: flex;
-  font-size: 10px;
+  font-size: 0.75rem;
+  font-stretch: var(--condensed);
   justify-content: space-between;
-  margin-top: 2px;
+  margin-top: 3px;
 }
 
 .forecast-actions {
@@ -717,102 +997,213 @@ button:focus-visible {
   display: flex;
   gap: 14px;
   justify-content: space-between;
-  margin-top: 8px;
-}
-
-.forecast-actions .secondary-button {
-  font-size: 12px;
-  padding: 7px 12px;
+  margin-top: 10px;
 }
 
 .forecast-toggle {
   align-items: center;
-  color: var(--muted);
   display: flex;
-  font-size: 12px;
-  gap: 6px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  gap: 7px;
+}
+
+.forecast-toggle input {
+  height: 16px;
+  margin: 0;
+  width: 16px;
 }
 
 .forecast .form-errors {
-  align-items: center;
-  display: flex;
-  gap: 10px;
-  justify-content: space-between;
+  border-top-width: var(--line);
+  flex-wrap: nowrap;
 }
 
 .forecast .form-errors .secondary-button {
   flex: none;
-  font-size: 12px;
-  padding: 6px 11px;
 }
 
 .route-badge {
-  align-items: center;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  box-shadow: 0 4px 12px #14251e2e;
-  color: var(--ink);
-  cursor: pointer;
+  align-items: stretch;
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
   display: flex;
-  font-size: 11px;
-  font-weight: 600;
-  gap: 6px;
-  padding: 3px 9px 3px 3px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 0;
   white-space: nowrap;
-}
-
-.route-badge.selected {
-  border-color: var(--green);
-  box-shadow:
-    0 0 0 2px var(--green),
-    0 4px 12px #14251e2e;
 }
 
 .route-badge-letter {
   align-items: center;
-  border-radius: 50%;
-  color: #fff;
+  border-right: var(--line) solid var(--ink);
   display: flex;
-  font-family: 'Space Mono', monospace;
-  font-size: 11px;
-  height: 20px;
+  font-weight: 700;
   justify-content: center;
-  /* A dark outline keeps the letter readable on the yellow "moderate" colour. */
-  text-shadow:
-    0 0 2px #14251e,
-    0 0 2px #14251e;
-  width: 20px;
+  min-width: 22px;
+  padding: 3px 6px;
 }
 
-.place-pin {
+.route-badge-text {
   align-items: center;
-  background: var(--ink);
-  border: 2px solid #fff;
-  border-radius: 50%;
-  box-shadow: 0 2px 8px #14251e40;
-  color: #fff;
   display: flex;
-  font-size: 9px;
-  height: 20px;
-  justify-content: center;
-  line-height: 1;
-  width: 20px;
+  padding: 3px 8px;
 }
 
-.maplibregl-popup-content {
-  border-radius: 9px;
-  box-shadow: 0 10px 28px #14251e33;
+.route-badge.selected {
+  font-weight: 700;
+}
+
+.route-badge.selected .route-badge-letter {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* Origin is a disc and destination a square: shapes, so neither reads as a route letter. */
+.place-pin {
+  background: var(--ink);
+  border: 3px solid var(--paper);
+  box-shadow: 0 0 0 var(--line) var(--ink);
+  height: 18px;
+  width: 18px;
+}
+
+.place-pin-origin {
+  border-radius: 50%;
+}
+
+/* An open checkpoint is what the driver asked for: it goes over the key and the slider. */
+.map-view .maplibregl-popup {
+  z-index: 3;
+}
+
+.map-view .maplibregl-popup-content {
+  border: var(--line) solid var(--ink);
+  border-radius: 0;
+  box-shadow: none;
   font-family: inherit;
-  padding: 12px 14px;
+  padding: 11px 13px;
+}
+
+.map-view .maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.map-view .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.map-view .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--ink);
+}
+
+.map-view .maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.map-view .maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.map-view .maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--ink);
+}
+
+.map-view .maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--ink);
+}
+
+.map-view .maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--ink);
+}
+
+/* The close mark is drawn as two ink strokes; the library's "×" character is hidden. */
+.map-view .maplibregl-popup-close-button {
+  border-radius: 0;
+  font-size: 0;
+  height: 28px;
+  width: 28px;
+}
+
+.map-view .maplibregl-popup-close-button::before,
+.map-view .maplibregl-popup-close-button::after {
+  background: var(--ink);
+  content: '';
+  height: var(--line);
+  left: 50%;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(45deg);
+  width: 13px;
+}
+
+.map-view .maplibregl-popup-close-button::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.map-view .maplibregl-popup-close-button:hover {
+  background: var(--ground);
+}
+
+.map-view .maplibregl-ctrl-group:not(:empty) {
+  border: var(--line) solid var(--ink);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.map-view .maplibregl-ctrl-group button {
+  border-radius: 0;
+}
+
+.map-view .maplibregl-ctrl-group button + button {
+  border-top: var(--line) solid var(--ink);
+}
+
+.map-view .maplibregl-ctrl-attrib {
+  font-family: inherit;
+  font-stretch: var(--condensed);
+}
+
+/* Folded, the basemap credit is a square ink-ruled button like the other map controls. */
+.map-view .maplibregl-ctrl-attrib.maplibregl-compact {
+  border: var(--line) solid var(--ink);
+  border-radius: 0;
+  box-sizing: content-box;
+}
+
+/* The library's round "i" picture gives way to one drawn in ink: a dot over a bar. */
+.map-view .maplibregl-ctrl-attrib-button {
+  background-image: none;
+  border-radius: 0;
+}
+
+.map-view .maplibregl-ctrl-attrib-button::before,
+.map-view .maplibregl-ctrl-attrib-button::after {
+  background: var(--ink);
+  content: '';
+  left: 50%;
+  position: absolute;
+  transform: translateX(-50%);
+  width: 3px;
+}
+
+.map-view .maplibregl-ctrl-attrib-button::before {
+  height: 3px;
+  top: 5px;
+}
+
+.map-view .maplibregl-ctrl-attrib-button::after {
+  height: 9px;
+  top: 10px;
+}
+
+@media (pointer: coarse) {
+  /* Controls a thumb can hit: zoom, play and retry, and the heatmap switch. */
+  .map-view .maplibregl-ctrl-group button {
+    height: 44px;
+    width: 44px;
+  }
+
+  .secondary-button,
+  .forecast-toggle {
+    min-height: 44px;
+  }
 }
 
 .checkpoint-popup {
   color: var(--ink);
   display: grid;
-  font-size: 12px;
+  font-size: 0.875rem;
   gap: 3px;
-  min-width: 190px;
+  min-width: 200px;
 }
 
 .checkpoint-popup p {
@@ -820,20 +1211,21 @@ button:focus-visible {
 }
 
 .checkpoint-popup .checkpoint-popup-title {
-  font-size: 13px;
+  border-bottom: var(--line) solid var(--ink);
   font-weight: 700;
   margin-bottom: 4px;
-  padding-right: 16px;
+  padding: 0 20px 6px 0;
 }
 
 .checkpoint-popup-row {
   display: flex;
+  font-stretch: var(--condensed);
   gap: 12px;
   justify-content: space-between;
 }
 
 .checkpoint-popup-row span {
-  color: var(--muted);
+  color: var(--ink-2);
 }
 
 .checkpoint-popup-row strong {
@@ -843,7 +1235,7 @@ button:focus-visible {
 
 .checkpoint-popup .checkpoint-popup-level {
   align-items: center;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--ink);
   display: flex;
   font-weight: 700;
   margin-top: 5px;
@@ -851,20 +1243,21 @@ button:focus-visible {
 }
 
 .checkpoint-popup-set-by {
-  color: var(--muted);
+  color: var(--ink-2);
+  font-size: 0.8125rem;
 }
 
 @media (max-width: 1023px) {
   .map-legend {
-    font-size: 10px;
+    font-size: 0.75rem;
     padding: 6px 8px;
     right: 8px;
     top: 8px;
   }
 
   .legend-levels {
-    gap: 3px 9px;
-    max-width: 190px;
+    gap: 3px 10px;
+    max-width: 200px;
   }
 
   /* The ramp uses the same colours as the levels above it; on a small map the space matters more. */
@@ -872,12 +1265,18 @@ button:focus-visible {
     display: none;
   }
 
+  /* Higher here, so the folded basemap credit in the corner does not touch the panel. */
   .map-overlay-bottom {
+    bottom: 46px;
     max-width: calc(100% - 16px);
   }
 
   .forecast {
-    padding: 8px 11px;
+    padding: 8px 11px 9px;
+  }
+
+  .forecast-head {
+    margin-bottom: 2px;
   }
 
   .slider-scale {
@@ -889,17 +1288,32 @@ button:focus-visible {
   }
 
   /* On a small map the badges keep only their letter, so they do not hide the routes. */
-  .route-badge {
-    padding: 3px;
-  }
-
   .route-badge-text {
     display: none;
+  }
+
+  .route-badge-letter {
+    border-right: 0;
+  }
+
+  /* A long table scrolls sideways here rather than squeezing its figures. */
+  .table-scroll {
+    overflow-x: auto;
   }
 }
 
 @media (max-width: 480px) {
+  /* The date field needs the full width; load and interval share the next line. */
   .form-grid {
-    grid-template-columns: 1fr;
+    grid-template-areas:
+      'depart depart'
+      'load interval'
+      'submit submit';
+    grid-template-columns: 1fr 1.4fr;
+  }
+
+  /* The form says what the page is for; the line above it would push the button off screen. */
+  .lede {
+    display: none;
   }
 }

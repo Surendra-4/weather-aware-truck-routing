@@ -152,8 +152,9 @@ export function TripForm({ onSubmit, busy, serverErrors = {} }: TripFormProps) {
         onTextChange={(text) => setDestination({ text, place: null })}
         onPick={(place) => setDestination({ text: place.label, place })}
       />
+      {/* One grid for the last four controls, so a phone can pair them differently. */}
       <div className="form-grid">
-        <div className="field">
+        <div className="field field-depart">
           <label htmlFor="depart">Departure</label>
           <input
             id="depart"
@@ -174,7 +175,7 @@ export function TripForm({ onSubmit, busy, serverErrors = {} }: TripFormProps) {
             </p>
           )}
         </div>
-        <div className="field">
+        <div className="field field-load">
           <label htmlFor="load">Load weight (lb)</label>
           <input
             id="load"
@@ -194,28 +195,28 @@ export function TripForm({ onSubmit, busy, serverErrors = {} }: TripFormProps) {
             </p>
           )}
         </div>
+        <fieldset className="field field-interval">
+          <legend>Sample weather every</legend>
+          <div className="segmented-options">
+            {INTERVALS_MI.map((miles) => (
+              <label key={miles} className={miles === interval ? 'selected' : undefined}>
+                <input
+                  type="radio"
+                  name="interval"
+                  value={miles}
+                  checked={miles === interval}
+                  onChange={() => setIntervalMiles(miles)}
+                />
+                {miles} miles
+              </label>
+            ))}
+          </div>
+          {errors.interval && <p className="field-error">{errors.interval}</p>}
+        </fieldset>
+        <button className="primary-button" type="submit" disabled={waiting}>
+          {waiting ? 'Planning…' : 'Plan trip'}
+        </button>
       </div>
-      <fieldset className="field segmented">
-        <legend>Sample weather every</legend>
-        <div className="segmented-options">
-          {INTERVALS_MI.map((miles) => (
-            <label key={miles} className={miles === interval ? 'selected' : undefined}>
-              <input
-                type="radio"
-                name="interval"
-                value={miles}
-                checked={miles === interval}
-                onChange={() => setIntervalMiles(miles)}
-              />
-              {miles} miles
-            </label>
-          ))}
-        </div>
-        {errors.interval && <p className="field-error">{errors.interval}</p>}
-      </fieldset>
-      <button className="primary-button" type="submit" disabled={waiting}>
-        {waiting ? 'Planning…' : 'Plan trip'}
-      </button>
     </form>
   )
 }

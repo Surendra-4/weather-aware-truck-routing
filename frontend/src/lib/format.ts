@@ -6,28 +6,32 @@ export function formatDuration(seconds: number): string {
   return `${hours} h ${String(minutes).padStart(2, '0')} min`
 }
 
+/** Miles with at most one decimal and no unit, for places where the unit is already shown. */
+export function formatMileNumber(miles: number): string {
+  return miles.toLocaleString('en-US', { maximumFractionDigits: 1 })
+}
+
 export function formatMiles(miles: number): string {
-  return `${miles.toLocaleString('en-US', { maximumFractionDigits: 1 })} mi`
+  return `${formatMileNumber(miles)} mi`
+}
+
+const DATE_AND_TIME: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
 }
 
 /** Date and time in the browser's time zone, such as "Dec 9, 3:45 PM". */
 export function formatEta(iso: string): string {
-  return new Date(iso).toLocaleString([], {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  })
+  return new Date(iso).toLocaleString([], DATE_AND_TIME)
 }
 
 /** Like formatEta, with the weekday and the time-zone abbreviation. */
 export function formatEtaWithZone(iso: string): string {
   return new Date(iso).toLocaleString([], {
+    ...DATE_AND_TIME,
     weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
     timeZoneName: 'short',
   })
 }
@@ -42,23 +46,12 @@ export function formatClock(iso: string): string {
  * `startIso` is hour 0 of the heatmap: the departure time floored to the hour.
  */
 export function formatSliderLabel(startIso: string, hour: number): string {
-  const when = new Date(new Date(startIso).getTime() + hour * 3_600_000).toLocaleString([], {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  })
-  return `+${hour} h · ${when}`
+  const when = new Date(new Date(startIso).getTime() + hour * 3_600_000)
+  return `+${hour} h · ${when.toLocaleString([], { ...DATE_AND_TIME, weekday: 'short' })}`
 }
 
 /** The browser's time-zone abbreviation at a given time, such as "CST". */
 export function timeZoneName(iso: string): string {
   const parts = new Intl.DateTimeFormat([], { timeZoneName: 'short' }).formatToParts(new Date(iso))
   return parts.find((part) => part.type === 'timeZoneName')?.value ?? ''
-}
-
-/** Miles with at most one decimal and no unit, for places where the unit is already shown. */
-export function formatMileNumber(miles: number): string {
-  return miles.toLocaleString('en-US', { maximumFractionDigits: 1 })
 }

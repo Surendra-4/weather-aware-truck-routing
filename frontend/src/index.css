@@ -1,25 +1,89 @@
+/*
+ * Base: paper, ink and one typeface in three widths. The only hues on screen
+ * are the five risk levels, and they are set from src/lib/risk.ts as data.
+ */
 :root {
-  font-family: 'DM Sans', system-ui, sans-serif;
-  color: #14251e;
-  background: #edf2ed;
+  --paper: #ffffff;
+  --ink: #111111;
+  --ink-2: #444444;
+  --ink-3: #6b6b6b;
+  --ground: #f3f3f1;
+  --rule-soft: #d9d9d6;
+
+  /* Encode Sans widths: labels and figures, the recommendation, the product name. Reading text is 100%. */
+  --condensed: 78%;
+  --semi-expanded: 112%;
+  --expanded: 125%;
+
+  --line: 1.5px;
+  --rule: 4px;
+  --control-height: 40px;
+
+  accent-color: var(--ink);
+  background: var(--paper);
+  caret-color: var(--ink);
+  color: var(--ink);
+  font-family: 'Encode Sans', system-ui, sans-serif;
   font-synthesis: none;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
   text-rendering: optimizeLegibility;
+  -webkit-text-size-adjust: 100%;
 }
 
 * {
   box-sizing: border-box;
 }
 
+::selection {
+  background: var(--ink);
+  color: var(--paper);
+}
+
 body {
+  font-size: 0.9375rem;
   margin: 0;
 }
 
 button,
 input,
 select {
+  color: inherit;
   font: inherit;
 }
 
 button {
+  border-radius: 0;
   cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Text for screen readers that the layout already shows another way. */
+.visually-hidden {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
 }

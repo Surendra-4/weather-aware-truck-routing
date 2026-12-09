@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#1f5b47" />
-  <!-- A route with three checkpoints, coloured low, moderate and severe. -->
-  <path d="M6 23 C 11 23, 11 9, 16 9 S 21 23, 26 23" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" />
-  <circle cx="6" cy="23" r="3" fill="#2e9e5b" stroke="#ffffff" stroke-width="1.5" />
-  <circle cx="16" cy="9" r="3" fill="#f2c230" stroke="#ffffff" stroke-width="1.5" />
-  <circle cx="26" cy="23" r="3" fill="#d7352b" stroke="#ffffff" stroke-width="1.5" />
+  <!-- Three route strips on one scale, coloured low, moderate and severe. -->
+  <rect width="32" height="32" fill="#ffffff" />
+  <rect x="1" y="1" width="30" height="30" fill="none" stroke="#111111" stroke-width="2" />
+  <path d="M6 9h14v4H6z" fill="#2e9e5b" /><path d="M20 9h6v4h-6z" fill="#d7352b" />
+  <path d="M6 15h9v2H6z" fill="#2e9e5b" /><path d="M15 15h7v2h-7z" fill="#f2c230" />
+  <path d="M6 19h18v2H6z" fill="#2e9e5b" />
+  <path d="M6 24.5h20" stroke="#111111" stroke-width="1.5" /><path d="M6 24v3M16 24v3M26 24v3" stroke="#111111" stroke-width="1.5" />
 </svg>

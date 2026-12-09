@@ -17,6 +17,8 @@ it('shows the trip form beside the map before any plan', () => {
   expect(screen.getByTestId('map')).toBeInTheDocument()
   expect(screen.getByLabelText('Map legend')).toHaveTextContent('No Travel')
   expect(screen.getByText(/Weather data by/)).toBeInTheDocument()
+  // Until there is a plan, the panel says how a route strip is read.
+  expect(screen.getByLabelText('How to read a route')).toHaveTextContent('No Travel')
   // The forecast slider belongs to a plan.
   expect(screen.queryByLabelText('Forecast hour')).not.toBeInTheDocument()
 })
