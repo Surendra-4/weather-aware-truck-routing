@@ -63,7 +63,7 @@ describe('cities', () => {
 
   it('are offered from the second letter', async () => {
     const { result, rerender } = await typing('c')
-    expect(result.current).toEqual({ results: [], loading: false })
+    expect(result.current).toEqual({ results: [], loading: false, error: null })
 
     rerender('ch')
 
@@ -96,7 +96,7 @@ describe('the server', () => {
     const wacker = place('233 South Wacker Drive, Chicago, Illinois, United States')
     server.mockResolvedValue(answer([wacker]))
     const { result } = await typing('chicago')
-    expect(result.current).toEqual({ results: [chicago], loading: true })
+    expect(result.current).toEqual({ results: [chicago], loading: true, error: null })
 
     // A city is on offer, so the server is left alone for a longer pause.
     await act(() => vi.advanceTimersByTimeAsync(699))
@@ -106,7 +106,7 @@ describe('the server', () => {
     expect(server).toHaveBeenCalledTimes(1)
     expect(server.mock.calls[0][0]).toBe('chicago')
     // The city stays first; what the server found follows it.
-    expect(result.current).toEqual({ results: [chicago, wacker], loading: false })
+    expect(result.current).toEqual({ results: [chicago, wacker], loading: false, error: null })
   })
 
   it('is asked after a short pause when no city fits the text', async () => {
@@ -124,7 +124,7 @@ describe('the server', () => {
     await pause()
 
     expect(server).not.toHaveBeenCalled()
-    expect(result.current).toEqual({ results: [], loading: false })
+    expect(result.current).toEqual({ results: [], loading: false, error: null })
   })
 
   it('is asked in lower case with single spaces, so one text has one answer', async () => {
@@ -166,7 +166,7 @@ describe('the server', () => {
     rerender('233 south')
 
     // Known already: on screen at once, without waiting for the pause.
-    expect(result.current).toEqual({ results: [wacker], loading: false })
+    expect(result.current).toEqual({ results: [wacker], loading: false, error: null })
     await pause()
     expect(server.mock.calls.map(([query]) => query)).toEqual(['233 south', '233 sout'])
   })
@@ -183,15 +183,32 @@ describe('the server', () => {
     rerender('233 south w')
 
     // Wacker Drive still holds the text. State Street does not, and is never offered for it.
-    expect(result.current).toEqual({ results: [wacker], loading: true })
+    expect(result.current).toEqual({ results: [wacker], loading: true, error: null })
   })
 
-  it('failing leaves the cities and stops the waiting', async () => {
-    server.mockRejectedValue(new ApiError('geocoding_unavailable', 'Unavailable.'))
+  it("failing leaves the cities, stops the waiting and gives the server's own words", async () => {
+    server.mockRejectedValue(
+      new ApiError('geocoding_unavailable', 'Place search is unavailable right now.'),
+    )
     const { result } = await typing('chicago')
     await pause()
 
-    expect(result.current).toEqual({ results: [chicago], loading: false })
+    expect(result.current).toEqual({
+      results: [chicago],
+      loading: false,
+      error: 'Place search is unavailable right now.',
+    })
+  })
+
+  it('drops the failure as soon as the text changes', async () => {
+    server.mockRejectedValueOnce(new ApiError('geocoding_unavailable', 'Unavailable.'))
+    const { result, rerender } = await typing('1600 penn')
+    await pause()
+    expect(result.current.error).toBe('Unavailable.')
+
+    rerender('1600 penns')
+
+    expect(result.current).toEqual({ results: [], loading: true, error: null })
   })
 
   it('still answers when the city list could not be loaded', async () => {
@@ -200,7 +217,7 @@ describe('the server', () => {
     const { result } = await typing('chicago')
     await pause()
 
-    expect(result.current).toEqual({ results: [chicago], loading: false })
+    expect(result.current).toEqual({ results: [chicago], loading: false, error: null })
   })
 })
 

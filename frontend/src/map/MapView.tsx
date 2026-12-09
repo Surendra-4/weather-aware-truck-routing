@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { MapController, type MapLibre } from './MapController'
 import { isE2E } from './mapStyle'
 
@@ -33,6 +33,8 @@ async function loadMapLibre(): Promise<MapLibre> {
 export function MapView({ onController, onRouteSelect }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null)
   const callbacks = useRef({ onController, onRouteSelect })
+  // True when the map could not start at all: no WebGL, or its code did not arrive.
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     callbacks.current = { onController, onRouteSelect }
@@ -50,8 +52,9 @@ export function MapView({ onController, onRouteSelect }: MapViewProps) {
         if (isE2E) window.__truckMap = controller
         callbacks.current.onController(controller)
       })
-      .catch(() => {
-        if (container.current) container.current.dataset.mapError = 'true'
+      .catch((error: unknown) => {
+        console.error('The map could not start:', error)
+        if (!cancelled) setFailed(true)
       })
     return () => {
       cancelled = true
@@ -63,16 +66,24 @@ export function MapView({ onController, onRouteSelect }: MapViewProps) {
   }, [])
 
   return (
-    <div
-      ref={container}
-      className="map-view"
-      role="application"
-      aria-label="Route map"
-      data-map-ready="false"
-      data-route-count="0"
-      data-selected-route=""
-      data-heatmap-points="0"
-      data-heatmap-hour="0"
-    />
+    <>
+      <div
+        ref={container}
+        className="map-view"
+        role="application"
+        aria-label="Route map"
+        data-map-ready="false"
+        data-route-count="0"
+        data-selected-route=""
+        data-heatmap-points="0"
+        data-heatmap-hour="0"
+      />
+      {failed && (
+        <p className="map-error" role="alert">
+          The map could not be shown in this browser. The routes, their risk and every checkpoint
+          are still listed in the panel.
+        </p>
+      )}
+    </>
   )
 }

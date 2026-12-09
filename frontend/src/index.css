@@ -30,8 +30,9 @@
 }
 
 /*
- * Base: paper, ink and one typeface in three widths. The only hues on screen
- * are the five risk levels, and they are set from src/lib/risk.ts as data.
+ * Base: the page's paper and ink, and one typeface in three widths. The five
+ * risk levels are set from src/lib/risk.ts as data; no other colour on the
+ * page carries a meaning.
  */
 :root {
   --paper: #ffffff;
@@ -72,7 +73,6 @@
 
   accent-color: var(--ink);
   background: var(--paper);
-  caret-color: var(--ink);
   color: var(--ink);
   font-family: 'Encode Sans', system-ui, sans-serif;
   font-synthesis: none;
@@ -97,8 +97,7 @@ body {
 }
 
 button,
-input,
-select {
+input {
   color: inherit;
   font: inherit;
 }

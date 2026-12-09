@@ -46,7 +46,7 @@ export function LocationInput({
   const [open, setOpen] = useState(false)
   const [highlighted, setHighlighted] = useState(0)
   // Nothing is searched once a place has been picked for the text in the box.
-  const { results, loading } = useLocationSuggest(picked ? '' : text)
+  const { results, loading, error: searchError } = useLocationSuggest(picked ? '' : text)
 
   const listId = `${id}-list`
   const typed = text.trim().length
@@ -129,7 +129,7 @@ export function LocationInput({
           {/* Under the places already found, so the list does not jump when more arrive. */}
           {loading && <li className="suggestions-note">Searching…</li>}
           {!loading && results.length === 0 && (
-            <li className="suggestions-note">No places found</li>
+            <li className="suggestions-note">{searchError ?? 'No places found'}</li>
           )}
         </ul>
       )}

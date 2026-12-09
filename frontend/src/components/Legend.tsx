@@ -3,7 +3,7 @@ import { heatRampCss } from '../map/colors'
 
 /**
  * Key for the map: the five level colours, each with its name, and the heatmap
- * ramp once there is a plan with a heatmap to read it against.
+ * ramp from the moment routes are found.
  */
 export function Legend({ heatmap }: { heatmap: boolean }) {
   return (

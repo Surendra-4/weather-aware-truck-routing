@@ -76,9 +76,8 @@ function App() {
   }, [controller, plan, found])
 
   useEffect(() => {
+    // The heatmap is always this plan's: the hook drops an answer for an earlier one.
     if (!controller || !plan || !heatmap) return
-    // A response for an earlier plan must not be drawn over this one.
-    if (heatmap.start !== plan.heatmap.start) return
     controller.setHeatmap(plan.heatmap, heatmap.severity)
   }, [controller, plan, heatmap])
 

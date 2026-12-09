@@ -143,6 +143,7 @@ export function checkpointLayers(selected: string | null): LayerSpecification[] 
 export function etaLabelFilter(routeId: string | null, upright: boolean): FilterSpecification {
   return [
     'all',
+    // Written out: the type of a filter does not let selectedFilter() be nested here.
     ['==', ['get', 'route_id'], routeId ?? ''],
     ['!', ['get', 'edge']],
     ['==', ['get', 'upright'], upright],

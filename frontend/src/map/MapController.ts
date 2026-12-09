@@ -22,7 +22,7 @@ import {
   placeLabelLayer,
 } from './checkpointLayers'
 import { EARTH_LAYER, EARTH_SOURCE, EARTH_WATER, earthLayer, veiledFills } from './earthLayer'
-import { interpolateFrame } from './heatmapFrames'
+import { MAX_HOUR, interpolateFrame } from './heatmapFrames'
 import {
   HEAT_LAYER,
   HEAT_SOURCE,
@@ -58,7 +58,6 @@ export interface MapDebugState {
   ready: boolean
   /** This app's layers that exist in the map, in draw order (bottom first). */
   layers: string[]
-  selectedRoute: string | null
   selectedFilter: unknown
   unselectedFilter: unknown
   routeFeatures: number
@@ -69,8 +68,6 @@ export interface MapDebugState {
   checkpointFeatures: number
   /** Features of the selected route that are actually drawn in the viewport. */
   renderedSelectedFeatures: number
-  badges: number
-  popupCheckpoint: string | null
   heatFeatures: number
   heatmapHour: number
   heatmapWeights: number[]
@@ -85,14 +82,13 @@ export interface MapDebugState {
 
 interface MapControllerOptions {
   /** Called when the user picks a route on the map (a line, a checkpoint or a badge). */
-  onRouteSelect?: (routeId: string) => void
+  onRouteSelect: (routeId: string) => void
 }
 
 const DEFAULT_CENTER: [number, number] = [-98.5, 39.8]
 const DEFAULT_ZOOM = 3.6
 /** How close the map goes to a single place picked in the form. */
 const PLACE_ZOOM = 5
-const MAX_HOUR = 48
 /** Cell size assumed until the first heatmap grid arrives. */
 const DEFAULT_CELL_SIZE_M = 24_000
 /** Where the page shows a badge's letter without its figures (the same width as in App.css). */
@@ -175,10 +171,10 @@ export class MapController {
   private markers: Marker[] = []
   private badges = new Map<string, HTMLElement>()
 
-  constructor(container: HTMLElement, lib: MapLibre, options: MapControllerOptions = {}) {
+  constructor(container: HTMLElement, lib: MapLibre, options: MapControllerOptions) {
     this.container = container
     this.lib = lib
-    this.onRouteSelect = options.onRouteSelect ?? (() => undefined)
+    this.onRouteSelect = options.onRouteSelect
     this.writeAttributes()
 
     this.map = new lib.Map({
@@ -195,7 +191,7 @@ export class MapController {
     this.map.on('styledata', () => {
       this.styleArrived = true
     })
-    this.map.on('error', () => this.handleStyleError())
+    this.map.on('error', (event) => this.handleMapError(event.error))
     this.map.on('style.load', () => this.handleStyleLoad())
     this.map.on('click', (event) => this.handleClick(event))
     for (const layer of ['routes-hit', ...checkpointLayerIds]) {
@@ -240,8 +236,8 @@ export class MapController {
    * Say how many pixels at the top and bottom of the map are covered by
    * controls that float over it. The camera keeps the routes out of them.
    */
-  setInsets(insets: { top?: number; bottom?: number }): void {
-    this.insets = { top: insets.top ?? 0, bottom: insets.bottom ?? 0 }
+  setInsets(insets: { top: number; bottom: number }): void {
+    this.insets = insets
   }
 
   /** Highlight one route. Only layer filters change; no geometry is sent again. */
@@ -312,7 +308,6 @@ export class MapController {
 
   setHeatmapVisible(visible: boolean): void {
     this.heatVisible = visible
-    this.container.dataset.heatmapVisible = String(visible)
     if (this.ready) {
       this.map.setLayoutProperty(HEAT_LAYER, 'visibility', visible ? 'visible' : 'none')
     }
@@ -355,7 +350,6 @@ export class MapController {
     return {
       ready: this.ready,
       layers,
-      selectedRoute: this.selected,
       selectedFilter: this.ready ? this.map.getFilter('routes-selected') : null,
       unselectedFilter: this.ready ? this.map.getFilter('routes-unselected') : null,
       routeFeatures: this.sourceFeatureCount(ROUTES_SOURCE),
@@ -367,8 +361,6 @@ export class MapController {
       renderedSelectedFeatures: this.ready
         ? this.map.queryRenderedFeatures({ layers: ['routes-selected'] }).length
         : 0,
-      badges: this.badges.size,
-      popupCheckpoint: this.container.dataset.popupCheckpoint ?? null,
       heatFeatures: this.sourceFeatureCount(HEAT_SOURCE),
       heatmapHour: this.hour,
       heatmapWeights: this.heat.features.map((feature) => feature.properties.w),
@@ -400,12 +392,16 @@ export class MapController {
     this.selected =
       plan?.routes.find((route) => route.recommended)?.id ?? plan?.routes[0]?.id ?? null
     this.closePopup()
-    // The heatmap on screen belongs to the previous plan. Clear it until the new one arrives.
+    // The heatmap on screen belongs to the previous plan. Clear it until the new
+    // one arrives. The forecast slider starts again with every plan, at hour 0
+    // with the heatmap shown, and so does the map.
     this.severity = []
     this.heat = heatmapCollection([])
     this.hour = 0
+    this.heatVisible = true
     this.writeAttributes()
     if (this.ready) {
+      this.map.setLayoutProperty(HEAT_LAYER, 'visibility', 'visible')
       this.source(HEAT_SOURCE)?.setData(this.heat)
       this.drawPlan(plan !== null)
       this.drawPreview(preview.length > 0)
@@ -438,11 +434,15 @@ export class MapController {
     data.selectedRoute = this.selected ?? ''
     data.heatmapPoints = String(this.heat.features.length)
     data.heatmapHour = String(Math.floor(this.hour))
-    data.heatmapVisible = String(this.heatVisible)
   }
 
-  /** The vector basemap failed before any style arrived: fall back to raster tiles once. */
-  private handleStyleError(): void {
+  /**
+   * The map failed at something. If it is the vector basemap, before any style
+   * arrived, fall back to raster tiles once.
+   */
+  private handleMapError(error: Error): void {
+    // Listening for errors takes MapLibre's own console report away, so it is made here.
+    console.error('The map reported an error:', error?.message ?? error)
     if (this.styleArrived || this.usedFallback || isE2E) return
     this.usedFallback = true
     this.map.setStyle(rasterFallbackStyle)
@@ -473,8 +473,10 @@ export class MapController {
   }
 
   /**
-   * Add this app's sources and layers on top of the basemap. Bottom to top:
-   * heatmap (under the basemap's place names), route lines, checkpoints, ETA text.
+   * Add this app's sources and layers to the basemap. Bottom to top: the land
+   * (under everything the basemap draws), the heatmap (under the basemap's place
+   * names), routes found but not yet coloured, route lines, checkpoints, and
+   * the text: ETAs, the two place labels and the badges' keep-outs.
    */
   private installLayers(): void {
     const map = this.map
@@ -632,7 +634,7 @@ export class MapController {
       bounds.extend([west, south])
       bounds.extend([east, north])
     }
-    // On a phone the sheet under the map changes height when a plan arrives.
+    // On a phone the sheet under the map changes height when routes arrive.
     // The map learns its new size here, before the routes are fitted to it.
     this.map.resize()
     const { clientWidth, clientHeight } = this.container

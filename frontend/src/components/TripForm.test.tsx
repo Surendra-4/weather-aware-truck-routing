@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { fetchSuggestions } from '../api/client'
-import type { Place } from '../api/types'
+import { ApiError, type Place } from '../api/types'
 import { forgetAnswers } from '../hooks/useLocationSuggest'
 import { fold, loadCities } from '../lib/cities'
 import { TripForm } from './TripForm'
@@ -41,7 +41,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-it('starts with the plan defaults: 30,000 lb, 25 miles and the next quarter hour', () => {
+it('starts with its defaults: 30,000 lb, 25 miles and the next quarter hour', () => {
   render(<TripForm onSubmit={vi.fn()} busy={false} />)
 
   expect(screen.getByLabelText('Load weight (lb)')).toHaveValue(30000)
@@ -51,25 +51,6 @@ it('starts with the plan defaults: 30,000 lb, 25 miles and the next quarter hour
   expect(new Date(depart.value).getTime()).toBeGreaterThan(Date.now())
   expect(depart.min).not.toBe('')
   expect(depart.max).not.toBe('')
-})
-
-it('asks for suggestions once typing has paused, and not for fewer than three characters', async () => {
-  vi.useFakeTimers()
-  render(<TripForm onSubmit={vi.fn()} busy={false} />)
-
-  fireEvent.change(origin(), { target: { value: 'ch' } })
-  await act(() => vi.advanceTimersByTimeAsync(400))
-  expect(suggest).not.toHaveBeenCalled()
-
-  for (const text of ['chi', 'chic', 'chica']) {
-    fireEvent.change(origin(), { target: { value: text } })
-    await act(() => vi.advanceTimersByTimeAsync(100))
-  }
-  expect(suggest).not.toHaveBeenCalled()
-  await act(() => vi.advanceTimersByTimeAsync(250))
-
-  expect(suggest).toHaveBeenCalledTimes(1)
-  expect(suggest.mock.calls[0][0]).toBe('chica')
 })
 
 it('sends the picked places, an offset time, the load and the interval', async () => {
@@ -300,4 +281,16 @@ it('plans with the largest city that fits typed text, without asking the server'
   expect(onSubmit.mock.calls[0][0]).toMatchObject({ origin: chicago, destination: denver })
   expect(origin()).toHaveValue(chicago.label)
   expect(suggest).not.toHaveBeenCalled()
+})
+
+it('says that place search is unavailable, in the server\'s words, instead of "No places found"', async () => {
+  suggest.mockRejectedValue(
+    new ApiError('geocoding_unavailable', 'Place search is unavailable right now.'),
+  )
+  render(<TripForm onSubmit={vi.fn()} busy={false} />)
+
+  fireEvent.change(origin(), { target: { value: '1600 penn' } })
+
+  expect(await screen.findByText('Place search is unavailable right now.')).toBeInTheDocument()
+  expect(screen.queryByText('No places found')).not.toBeInTheDocument()
 })

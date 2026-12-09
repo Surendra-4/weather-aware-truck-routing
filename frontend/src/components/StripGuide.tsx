@@ -1,6 +1,6 @@
 import { riskColors, riskLabels, riskLevels } from '../lib/risk'
 
-/** Shown until the first plan: how a route strip is read, with the five level names. */
+/** Shown while there are no routes on screen: how a route strip is read, with the five level names. */
 export function StripGuide() {
   return (
     <section className="strip-guide" aria-label="How to read a route">

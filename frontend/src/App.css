@@ -1,8 +1,6 @@
 :root {
-  --panel-width: 450px;
   --panel-pad-top: 22px;
   --panel-inline: 26px;
-  --sheet-height: 45dvh;
   --sheet-handle-height: 48px;
 }
 
@@ -25,7 +23,7 @@
 
 .app-shell {
   display: grid;
-  grid-template-columns: var(--panel-width) 1fr;
+  grid-template-columns: 450px 1fr;
   height: 100dvh;
   overflow: hidden;
 }
@@ -42,10 +40,8 @@
   --ink-3: var(--chart-ink-3);
   --ground: var(--chart-ground);
   --rule-soft: var(--chart-rule);
-  accent-color: var(--ink);
   background: var(--paper);
   border-right: 2px solid var(--ink);
-  caret-color: var(--ink);
   color: var(--ink);
   display: flex;
   flex-direction: column;
@@ -85,6 +81,23 @@
   position: relative;
 }
 
+/* Shown in the middle of the empty map area when the map cannot start. */
+.map-error {
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  border-top-width: var(--rule);
+  font-size: 0.875rem;
+  font-weight: 500;
+  left: 50%;
+  margin: 0;
+  max-width: min(340px, calc(100% - 24px));
+  padding: 10px 12px;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+}
+
 @media (max-width: 1023px) {
   :root {
     /* Fields a thumb can hit. */
@@ -100,18 +113,17 @@
 
   .map-panel {
     flex: 1 1 auto;
-    order: 0;
   }
 
   .panel {
     border-right: 0;
     border-top: 2px solid var(--ink);
-    flex: 0 0 var(--sheet-height);
+    flex: 0 0 45dvh;
     order: 1;
     overflow: hidden;
   }
 
-  /* Before the first plan the sheet is as tall as the form, so "Plan trip" is on screen. */
+  /* With no routes to show, the sheet is as tall as the form, so "Plan trip" is on screen. */
   .panel.no-plan {
     flex: 0 1 auto;
     max-height: min(72dvh, 520px);
@@ -127,7 +139,6 @@
 
   .sheet-handle {
     align-items: center;
-    background: var(--paper);
     border: 0;
     border-bottom: 1px solid var(--rule-soft);
     display: flex;
@@ -229,7 +240,6 @@
   padding: 0;
 }
 
-.field input[type='text'],
 .field input:not([type]),
 .field input[type='number'],
 .field input[type='datetime-local'] {
@@ -544,7 +554,7 @@
   color: var(--ink-2);
 }
 
-/* ---- Before the first plan: how a strip is read ---- */
+/* ---- With no routes on screen: how a strip is read ---- */
 
 .strip-guide {
   border-top: var(--rule) solid var(--ink);
@@ -1003,8 +1013,6 @@ button.route-card:hover {
 }
 
 .legend-ramp {
-  /* A light backing so the transparent end of the ramp reads as "nothing drawn". */
-  background-color: var(--ground);
   border: 1px solid var(--ink);
   display: block;
   height: 10px;

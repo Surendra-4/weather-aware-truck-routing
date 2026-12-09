@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, type Page } from '@playwright/test'
 import type { HeatmapResponse, RoutesFound, TripPlan } from '../src/api/types'
-import type { MapController, MapDebugState } from '../src/map/MapController'
+import type { MapDebugState } from '../src/map/MapController'
 
 function fixture<T>(name: string): T {
   const path = fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
@@ -14,12 +14,6 @@ export const routesFixture = fixture<RoutesFound>('routes.json')
 export const planFixture = fixture<TripPlan>('plan.json')
 export const heatmapFixture = fixture<HeatmapResponse>('heatmap.json')
 
-declare global {
-  interface Window {
-    __truckMap?: MapController
-  }
-}
-
 export const json = (body: unknown, status = 200) => ({
   status,
   contentType: 'application/json',
@@ -27,7 +21,7 @@ export const json = (body: unknown, status = 200) => ({
 })
 
 /** A plan as the server streams it: the routes on one line, then the plan (or an error). */
-export const planStream = (last: object = { event: 'plan', plan: planFixture }) => ({
+const planStream = (last: object = { event: 'plan', plan: planFixture }) => ({
   status: 200,
   contentType: 'application/x-ndjson',
   body: `${JSON.stringify({ event: 'routes', ...routesFixture })}\n${JSON.stringify(last)}\n`,
@@ -52,14 +46,10 @@ export const apiError = (
     status,
   )
 
-const places = [planFixture.trip.origin, planFixture.trip.destination].map((place) => ({
-  label: place.label,
-  lat: place.lat,
-  lon: place.lon,
-}))
+const places = [planFixture.trip.origin, planFixture.trip.destination]
 
 /** Answer every API call from the fixtures. No test reaches a real provider. */
-export async function mockApi(page: Page): Promise<void> {
+async function mockApi(page: Page): Promise<void> {
   await page.route('**/api/health', (route) =>
     route.fulfill(json({ status: 'ok', time: '2026-12-08T20:00:00Z' })),
   )
@@ -108,14 +98,21 @@ export const sendLine = (page: Page, which: 'Routes' | 'Plan') =>
   )
 
 export const mapView = (page: Page) => page.locator('.map-view')
-export const placeInput = (page: Page, label: 'Origin' | 'Destination') =>
-  page.getByRole('combobox', { name: label })
+export const placeInput = (page: Page, label: string) => page.getByRole('combobox', { name: label })
 
 /** Open the app and wait until the map has loaded its style and layers. */
 export async function openApp(page: Page): Promise<void> {
   await mockApi(page)
   await page.goto('/')
   await expect(mapView(page)).toHaveAttribute('data-map-ready', 'true')
+}
+
+/** Type a place name as a driver would and pick the first suggestion. For the hosted site. */
+export async function choosePlace(page: Page, label: string, text: string): Promise<void> {
+  const input = placeInput(page, label)
+  await input.pressSequentially(text, { delay: 40 })
+  await page.getByRole('option').first().click()
+  await expect(input).not.toHaveValue(text)
 }
 
 /** Type in both place fields and pick a suggestion for each, as a driver would. */

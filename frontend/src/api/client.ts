@@ -29,7 +29,8 @@ export function isAbortError(error: unknown): boolean {
   )
 }
 
-const lost = () => new ApiError('network_error', NETWORK_MESSAGE)
+/** The error for no answer at all: nothing came back, or what came back was not this API's. */
+export const networkError = () => new ApiError('network_error', NETWORK_MESSAGE)
 
 /** The `ApiError` for an error envelope, or for an answer that has none. */
 function failure(body: unknown, status: number): ApiError {
@@ -47,7 +48,7 @@ async function send(url: string, init: RequestInit, accept?: string): Promise<Re
     return await fetch(url, { ...init, headers })
   } catch (error) {
     if (isAbortError(error)) throw error
-    throw lost()
+    throw networkError()
   }
 }
 
@@ -66,8 +67,11 @@ async function parsed<T>(response: Response): Promise<T> {
     if (isAbortError(error)) throw error
     body = null
   }
-  if (response.ok) return body as T
-  throw failure(body, response.status)
+  if (!response.ok) throw failure(body, response.status)
+  // Only "no content" may come without a body. Anything else that cannot be
+  // read as JSON was not written by this API.
+  if (body === null && response.status !== 204) throw networkError()
+  return body as T
 }
 
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
@@ -96,7 +100,7 @@ async function* jsonLines(body: ReadableStream<Uint8Array>): AsyncGenerator<unkn
  *
  * The server sends the plan in two lines. An answer that is one JSON document
  * (every error before the routes are found, or a server that does not stream)
- * is read as it always was.
+ * is read as one.
  */
 export async function planTrip(
   input: PlanRequest,
@@ -107,26 +111,31 @@ export async function planTrip(
   const response = await send('/api/plan', init, `${STREAM_TYPE}, application/json`)
   const streamed = response.headers.get('Content-Type')?.startsWith(STREAM_TYPE)
   if (!response.ok || !streamed || !response.body) return parsed(response)
-  try {
-    for await (const line of jsonLines(response.body)) {
-      const event = line as PlanEvent
-      if (event.event === 'routes') onRoutes?.(event)
-      else if (event.event === 'plan') return event.plan
-      else if (event.event === 'error') throw failure(event, response.status)
+  const lines = jsonLines(response.body)
+  for (;;) {
+    let next: IteratorResult<unknown>
+    try {
+      next = await lines.next()
+    } catch (error) {
+      if (isAbortError(error)) throw error
+      // The connection dropped part-way, or a line was cut short.
+      throw networkError()
     }
-  } catch (error) {
-    if (error instanceof ApiError || isAbortError(error)) throw error
-    // The connection dropped part-way, or a line was cut short.
+    // The stream ended without the plan.
+    if (next.done) throw networkError()
+    const event = next.value as PlanEvent
+    if (event.event === 'routes') onRoutes?.(event)
+    else if (event.event === 'plan') return event.plan
+    else if (event.event === 'error') throw failure(event, response.status)
   }
-  throw lost()
 }
 
 /**
  * Ask the server to find a trip's routes ahead of its plan. The routing service
  * is most of the wait, and the plan that follows starts from what this found.
  */
-export function prepareRoutes(input: PlanRequest, signal?: AbortSignal): Promise<null> {
-  return request('/api/plan/prepare', { method: 'POST', body: JSON.stringify(input), signal })
+export function prepareRoutes(input: PlanRequest): Promise<null> {
+  return request('/api/plan/prepare', { method: 'POST', body: JSON.stringify(input) })
 }
 
 export function fetchSuggestions(query: string, signal?: AbortSignal): Promise<SuggestResponse> {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { fetchSuggestions, isAbortError } from '../api/client'
-import type { Place } from '../api/types'
+import { NETWORK_MESSAGE, fetchSuggestions, isAbortError } from '../api/client'
+import { ApiError, type Place } from '../api/types'
 import { fold, loadCities, type CityIndex } from '../lib/cities'
 import { useDebouncedValue } from './useDebouncedValue'
 
@@ -9,15 +9,15 @@ export const CITY_MIN_CHARS = 2
 /** The fewest characters the server searches for. */
 export const SUGGEST_MIN_CHARS = 3
 /** How many places a field offers. */
-export const SUGGEST_LIMIT = 6
+const SUGGEST_LIMIT = 6
 /** How long typing must pause before the server is asked, when no city fits the text. */
-export const SEARCH_PAUSE_MS = 250
+const SEARCH_PAUSE_MS = 250
 /**
  * The same when cities are already on offer. A driver who is typing a city
  * picks it and the server is never asked; one who stops and looks further is
  * after something the list does not hold.
  */
-export const SEARCH_PAUSE_WITH_CITIES_MS = 700
+const SEARCH_PAUSE_WITH_CITIES_MS = 700
 
 /** What the server answered for a text, kept for as long as the page is open. */
 const answers = new Map<string, Place[]>()
@@ -60,11 +60,25 @@ export async function firstPlace(text: string): Promise<Place | null> {
   const index = await loadCities().catch(() => null)
   const [city] = typed.length >= CITY_MIN_CHARS && index ? index.search(typed, 1) : []
   if (city || typed.length < SUGGEST_MIN_CHARS) return city ?? null
+  // A search that fails finds no place, and the form asks the driver to choose one.
   return (await serverPlaces(typed).catch(() => []))[0] ?? null
 }
 
 /** Clear what the server is remembered to have answered. For tests. */
 export const forgetAnswers = () => answers.clear()
+
+interface Answer {
+  query: string
+  results: Place[]
+  /** Why the search failed, in words for the driver, or null. */
+  error: string | null
+}
+
+interface Suggestions {
+  results: Place[]
+  loading: boolean
+  error: string | null
+}
 
 /**
  * Place suggestions for what the driver has typed.
@@ -77,20 +91,21 @@ export const forgetAnswers = () => answers.clear()
  *
  * While an answer is on its way, places from the last answer stay in the list
  * as long as they still contain the text. Nothing is ever offered that does
- * not match the text as it is now.
+ * not match the text as it is now. `error` is the server's message when the
+ * search for the text as it is now failed.
  */
-export function useLocationSuggest(text: string): { results: Place[]; loading: boolean } {
+export function useLocationSuggest(text: string): Suggestions {
   const typed = text.trim()
   const [index, setIndex] = useState<CityIndex | null>(null)
   // What the server last answered, and for which text.
-  const [answer, setAnswer] = useState<{ query: string; results: Place[] } | null>(null)
+  const [answer, setAnswer] = useState<Answer | null>(null)
 
   useEffect(() => {
     let wanted = true
-    // Without the list the server is still asked, as it always was.
     void loadCities().then(
       (loaded) => wanted && setIndex(loaded),
-      () => undefined,
+      // Without the list every place is searched on the server, which is slower and still works.
+      () => console.warn('The city list could not be loaded. Places are searched on the server.'),
     )
     return () => {
       wanted = false
@@ -107,19 +122,23 @@ export function useLocationSuggest(text: string): { results: Place[]; loading: b
     if (!query) return
     const controller = new AbortController()
     serverPlaces(query, controller.signal)
-      .then((results) => setAnswer({ query, results }))
+      .then((results) => setAnswer({ query, results, error: null }))
       .catch((error: unknown) => {
-        // A cancelled request says nothing about this text; a failed one means no more places.
-        if (!isAbortError(error)) setAnswer({ query, results: [] })
+        // A cancelled request says nothing about this text.
+        if (isAbortError(error)) return
+        const message = error instanceof ApiError ? error.message : NETWORK_MESSAGE
+        setAnswer({ query, results: [], error: message })
       })
     return () => controller.abort()
   }, [query])
 
-  if (!needsServer(typed, cities)) return { results: cities, loading: false }
-  const known =
-    answers.get(asked(typed)) ?? (answer?.query === asked(typed) ? answer.results : null)
-  if (known) return { results: merged(cities, known), loading: false }
+  if (!needsServer(typed, cities)) return { results: cities, loading: false, error: null }
+  const current = answer?.query === asked(typed) ? answer : null
+  const known = answers.get(asked(typed)) ?? current?.results
+  if (known)
+    return { results: merged(cities, known), loading: false, error: current?.error ?? null }
   // Still waiting: what the last answer held is shown if it still fits the text.
   const fits = (place: Place) => fold(place.label).includes(fold(typed))
-  return { results: merged(cities, answer?.results.filter(fits) ?? []), loading: true }
+  const held = answer?.results.filter(fits) ?? []
+  return { results: merged(cities, held), loading: true, error: null }
 }

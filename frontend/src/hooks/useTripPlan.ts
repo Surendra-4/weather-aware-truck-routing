@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { NETWORK_MESSAGE, isAbortError, planTrip, prepareRoutes } from '../api/client'
+import { isAbortError, networkError, planTrip, prepareRoutes } from '../api/client'
 import { ApiError, type PlanRequest, type RoutesFound, type TripPlan } from '../api/types'
 
 type PlanStatus = 'idle' | 'loading' | 'ready' | 'error'
@@ -22,8 +22,6 @@ interface PlanState {
   error: ApiError | null
   /** Seconds until the request is sent again by itself, or null. */
   retryIn: number | null
-  /** The trip being planned, while it is being planned. */
-  request: PlanRequest | null
   /** When the wait began, in milliseconds since the epoch. */
   startedAt: number
   /** The routes of the plan in the making, once the routing service has found them. */
@@ -37,7 +35,6 @@ const idle: PlanState = {
   plan: null,
   error: null,
   retryIn: null,
-  request: null,
   startedAt: 0,
   found: null,
   foundAt: 0,
@@ -85,7 +82,7 @@ export function useTripPlan() {
     const controller = new AbortController()
     inFlight.current = controller
     lastRequest.current = request
-    setState({ ...idle, status: 'loading', request, startedAt: Date.now() })
+    setState({ ...idle, status: 'loading', startedAt: Date.now() })
 
     // The plan finds the routes itself from here on.
     clearTimeout(prepareTimer.current)
@@ -112,8 +109,7 @@ export function useTripPlan() {
     } catch (failure) {
       // Cancelled by a newer submit: that request owns the state now.
       if (inFlight.current !== controller || (isAbortError(failure) && !timedOut)) return
-      const error =
-        failure instanceof ApiError ? failure : new ApiError('network_error', NETWORK_MESSAGE)
+      const error = failure instanceof ApiError ? failure : networkError()
       // Only the first failure of a request starts a countdown, so the page
       // retries by itself once and then leaves it to the driver.
       const wait =

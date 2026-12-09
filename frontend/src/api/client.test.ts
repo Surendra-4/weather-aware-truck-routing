@@ -201,6 +201,26 @@ it('treats an error page that is not from the API as an unreachable server', asy
   })
 })
 
+it('treats a 200 that is not JSON as an unreachable server, not as an empty plan', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer(200, '<html>a proxy page</html>')))
+
+  await expect(planTrip(request)).rejects.toMatchObject({
+    code: 'network_error',
+    message: NETWORK_MESSAGE,
+  })
+})
+
+it('does not blame the network for a failure in what the page does with the routes', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(stream([routesLine, planLine])))
+  const bug = new Error('a bug in the page')
+
+  const failure = await planTrip(request, undefined, () => {
+    throw bug
+  }).catch((thrown: unknown) => thrown)
+
+  expect(failure).toBe(bug)
+})
+
 it('lets an aborted request surface as an abort, not as a network error', async () => {
   const abort = new DOMException('The operation was aborted.', 'AbortError')
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(abort))
