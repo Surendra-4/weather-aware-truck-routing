@@ -5,7 +5,8 @@ import time
 
 import pytest
 
-from planner.domain.constants import HEATMAP_MAX_CELLS
+from planner.domain import corridor
+from planner.domain.constants import HEATMAP_CELL_GROWTH, HEATMAP_MAX_CELLS, HEATMAP_START_CELL_M
 from planner.domain.corridor import corridor_grid
 from planner.domain.geo import haversine_m, mercator_forward
 from planner.domain.units import meters_to_miles
@@ -197,6 +198,55 @@ def test_routes_that_overlap_do_not_repeat_cells():
 
     assert twice == alone
     assert len(set(alone[1])) == len(alone[1])
+
+
+# ---- sizes passed over without counting ----
+
+_SHAPES = [
+    [_eastward_line(5, 50)],
+    [_eastward_line(300, 300, bow=0.8)],
+    [_eastward_line(1_000, 1_000, lat=38.0 + 2 * index) for index in range(3)],
+    [_eastward_line(2_800, 4_000, lat=36.0, lon=-122.0, bow=3.0)],
+    # North to south, and one that doubles back on itself.
+    [[(48.0 - 0.01 * step, -100.0) for step in range(1_500)]],
+    [_eastward_line(600, 600) + _eastward_line(600, 600)[::-1]],
+]
+
+
+@pytest.mark.parametrize("routes", _SHAPES)
+def test_the_quick_estimate_never_exceeds_the_real_number_of_cells(routes):
+    lines = [[mercator_forward(lat, lon) for lat, lon in points] for points in routes]
+
+    size = float(HEATMAP_START_CELL_M)
+    for _ in range(24):
+        assert corridor._fewest_cells(lines, size) <= len(corridor._cells(lines, size))
+        size *= HEATMAP_CELL_GROWTH
+
+
+@pytest.mark.parametrize("routes", _SHAPES)
+@pytest.mark.parametrize("max_cells", [150, 400])
+def test_passing_over_sizes_gives_the_grid_that_counting_every_size_gives(routes, max_cells):
+    lines = [[mercator_forward(lat, lon) for lat, lon in points] for points in routes]
+    size = float(HEATMAP_START_CELL_M)
+    while len(corridor._cells(lines, size)) > max_cells:
+        size *= HEATMAP_CELL_GROWTH
+
+    found, centres = corridor_grid(routes, max_cells)
+
+    assert found == size
+    assert len(centres) == len(corridor._cells(lines, size))
+
+
+def test_a_long_trip_starts_counting_well_above_the_smallest_size(monkeypatch):
+    counted = []
+    real_cells = corridor._cells
+    monkeypatch.setattr(
+        corridor, "_cells", lambda lines, size: counted.append(size) or real_cells(lines, size)
+    )
+
+    corridor_grid([_eastward_line(2_800, 4_000, lat=36.0, lon=-122.0)])
+
+    assert counted[0] > 3 * HEATMAP_START_CELL_M
 
 
 # ---- speed ----

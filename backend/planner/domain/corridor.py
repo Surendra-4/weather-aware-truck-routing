@@ -71,6 +71,30 @@ def _cells(lines: Sequence[Sequence[tuple[float, float]]], size: float) -> list[
     return cells
 
 
+def _fewest_cells(lines: Sequence[Sequence[tuple[float, float]]], size: float) -> int:
+    """Return a number of cells the corridor certainly needs at a cell size, without counting them.
+
+    A route is one unbroken line, so it crosses the centre line of every column
+    of cells between its west and east ends. Samples are half a cell apart, so
+    one lies within a quarter of a cell of each crossing, and the buffer around
+    it covers every cell centre of that column within ``reach - size / 4`` of
+    the crossing. The same holds for rows between its south and north ends. One
+    column or row is taken off each count, so that rounding at a cell's edge
+    can never make this larger than the real count.
+    """
+    reach = max(_BUFFER_GROUND_M, size)
+    across = math.floor(2 * (reach - size / 4) / size) - 1
+    fewest = 0
+    for line in lines:
+        if not line:
+            continue
+        xs = [x for x, _ in line]
+        ys = [y for _, y in line]
+        longest = max(max(xs) - min(xs), max(ys) - min(ys))
+        fewest = max(fewest, (math.floor(longest / size) - 1) * across)
+    return fewest
+
+
 def corridor_grid(
     routes_points: Sequence[Sequence[Point]], max_cells: int = HEATMAP_MAX_CELLS
 ) -> tuple[float, tuple[Point, ...]]:
@@ -84,6 +108,11 @@ def corridor_grid(
     """
     lines = [[mercator_forward(lat, lon) for lat, lon in points] for points in routes_points]
     size = float(HEATMAP_START_CELL_M)
+    # Counting the cells of a long trip at the smallest sizes is most of the
+    # work and always ends in "too many". Those sizes are passed over when the
+    # trip's length alone shows it.
+    while _fewest_cells(lines, size) > max_cells:
+        size *= HEATMAP_CELL_GROWTH
     cells = _cells(lines, size)
     while len(cells) > max_cells:
         size *= HEATMAP_CELL_GROWTH

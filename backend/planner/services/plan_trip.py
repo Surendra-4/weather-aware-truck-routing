@@ -24,7 +24,7 @@ from planner.domain.constants import (
     ROUTE_SIMPLIFY_START_M,
 )
 from planner.domain.corridor import corridor_grid
-from planner.domain.geo import Point, bbox, cumulative_distances, simplify_to_limit
+from planner.domain.geo import Point, bbox, simplify_to_limit
 from planner.domain.models import (
     Checkpoint,
     FetchHourly,
@@ -53,7 +53,6 @@ class _Sampled:
 
     route: RawRoute
     distance_mi: float
-    cumulative: list[float]
     miles: list[float]
     positions: list[Point]
     etas: list[datetime]
@@ -61,14 +60,12 @@ class _Sampled:
 
 def _sample(route: RawRoute, depart_at: datetime, interval: int) -> _Sampled:
     distance_mi = meters_to_miles(route.length_m)
-    cumulative = cumulative_distances(route.points)
     miles = checkpoint_miles(distance_mi, interval)
     return _Sampled(
         route=route,
         distance_mi=distance_mi,
-        cumulative=cumulative,
         miles=miles,
-        positions=positions_at_miles(route.points, cumulative, route.length_m, miles),
+        positions=positions_at_miles(route.points, route.cumulative, route.length_m, miles),
         etas=[depart_at + timedelta(seconds=eta_offset_s(route.progress, mile)) for mile in miles],
     )
 
@@ -107,9 +104,7 @@ def _route_plan(
         traffic_delay_s=route.traffic_delay_s,
         bbox=bbox(simplified),
         checkpoints=tuple(checkpoints),
-        segments=build_segments(
-            route.points, sampled.cumulative, route.length_m, kept, checkpoints
-        ),
+        segments=build_segments(route.points, route.cumulative, route.length_m, kept, checkpoints),
         summary=summarize_checkpoints(checkpoints, sampled.distance_mi),
     )
     return plan, simplified

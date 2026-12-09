@@ -24,10 +24,27 @@ def haversine_m(a: Point, b: Point) -> float:
 
 
 def cumulative_distances(points: Sequence[Point]) -> list[float]:
-    """Return the distance in metres from the first point to each point along the line."""
+    """Return the distance in metres from the first point to each point along the line.
+
+    Each step is ``haversine_m`` written out, so that a point is converted to
+    radians once instead of once for each of the two steps it belongs to. A
+    route has tens of thousands of points, and this is the slowest loop of a plan.
+    """
     result = [0.0]
-    for previous, point in zip(points, points[1:], strict=False):
-        result.append(result[-1] + haversine_m(previous, point))
+    if not points:
+        return result
+    radians, sin, cos, asin, sqrt = math.radians, math.sin, math.cos, math.asin, math.sqrt
+    diameter = 2 * EARTH_RADIUS_M
+    total = 0.0
+    lat1, lon1 = radians(points[0][0]), radians(points[0][1])
+    cos1 = cos(lat1)
+    for point in points[1:]:
+        lat2, lon2 = radians(point[0]), radians(point[1])
+        cos2 = cos(lat2)
+        h = sin((lat2 - lat1) / 2) ** 2 + cos1 * cos2 * sin((lon2 - lon1) / 2) ** 2
+        total += diameter * asin(min(1.0, sqrt(h)))
+        result.append(total)
+        lat1, lon1, cos1 = lat2, lon2, cos2
     return result
 
 
