@@ -73,7 +73,7 @@ def _query(request) -> dict[str, str]:
 # ---- Photon ----
 
 
-def test_photon_request_matches_the_plan(api):
+def test_photon_request_asks_for_12_english_results_inside_north_america(api):
     _photon_answers(api, _chicago_feature())
 
     photon.suggest("chica")
@@ -157,14 +157,6 @@ def test_photon_coordinates_are_longitude_then_latitude(api):
     assert (place.lat, place.lon) == (39.7392, -104.9849)
 
 
-def test_photon_keeps_at_most_6_suggestions(api):
-    _photon_answers(api, *[_feature(name=f"Springfield {number}") for number in range(8)])
-
-    places = photon.suggest("springfield")
-
-    assert [place.label for place in places] == [f"Springfield {number}" for number in range(6)]
-
-
 @pytest.mark.parametrize("kind", ["county", "state", "country", "other"])
 def test_photon_results_that_are_not_a_place_to_drive_to_are_dropped(api, kind):
     _photon_answers(
@@ -233,7 +225,7 @@ def test_photon_without_matches_is_an_empty_list(api):
     assert photon.suggest("zzzzzz") == []
 
 
-def test_photon_rejecting_the_bounding_box_is_asked_again_without_it(api):
+def test_photon_rejecting_the_bounding_box_is_asked_again_without_it(api, caplog):
     api.add(responses.GET, PHOTON_URL, status=400, json={"message": "bbox is not valid"})
     _photon_answers(
         api,
@@ -248,6 +240,7 @@ def test_photon_rejecting_the_bounding_box_is_asked_again_without_it(api):
     first, second = (call.request for call in api.calls)
     assert "bbox" in _query(first)
     assert _query(second) == {"q": "paris", "limit": "12", "lang": "en"}
+    assert "Photon answered HTTP 400. Asking again without the bounding box." in caplog.text
     # Without the box, results are kept by country instead.
     assert [place.label for place in places] == [
         "Paris, Texas, United States",
@@ -546,3 +539,23 @@ def test_an_empty_answer_given_while_photon_was_failing_is_not_cached(api):
     assert geocode.suggest("chica") == ("tomtom", [])
 
     assert geocode.suggest("chica") == ("photon", [CHICAGO])
+
+
+def test_an_empty_answer_given_while_tomtom_was_failing_is_not_cached(api):
+    # First TomTom fails and Photon finds nothing; then TomTom is back.
+    api.add(responses.GET, TOMTOM_SEARCH, status=500)
+    _photon_answers(api)
+    _tomtom_answers(api, DENVER)
+    assert geocode.suggest("denv") == ("photon", [])
+
+    assert geocode.suggest("denv") == ("tomtom", [DENVER])
+
+
+def test_places_photon_found_while_tomtom_was_failing_are_cached(api):
+    api.add(responses.GET, TOMTOM_SEARCH, status=500)
+    _photon_answers(api, _chicago_feature())
+
+    geocode.suggest("chica")
+    assert geocode.suggest("chica") == ("photon", [CHICAGO])
+
+    assert len(api.calls) == 2

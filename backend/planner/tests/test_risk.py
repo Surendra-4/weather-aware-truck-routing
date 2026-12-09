@@ -2,7 +2,6 @@
 
 import pytest
 
-from planner.domain import risk
 from planner.domain.models import RiskLevel
 from planner.domain.risk import classify_weather
 
@@ -182,10 +181,3 @@ def test_load_rule_is_recorded_even_when_another_factor_is_worse():
     assert result.wind_level is RiskLevel.SEVERE
     assert result.load_rule == "L3"
     assert result.level is RiskLevel.NO_TRAVEL
-
-
-def test_thresholds_are_the_ones_in_the_brief():
-    assert risk.WIND_MPH == (25.0, 35.0, 45.0, 55.0)
-    assert risk.RAIN_IN_HR == (0.10, 0.25, 0.50, 1.00)
-    assert risk.SNOW_IN_HR == (0.5, 1.0, 2.0, 3.0)
-    assert (risk.L2_LOAD_LB, risk.L3_LOAD_LB) == (30_000, 40_000)

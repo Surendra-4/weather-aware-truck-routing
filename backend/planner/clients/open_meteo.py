@@ -133,6 +133,11 @@ def _fetch_chunk(
             if retry > WEATHER_RETRY_AFTER_MAX_WAIT_S:
                 raise PlannerError("weather_rate_limited", retry_after_s=retry)
             # A short wait is cheaper for the driver than an error: wait and ask once more.
+            logger.warning(
+                "The weather request was rate limited (HTTP %s). Waiting %s s to ask once more.",
+                response.status_code,
+                retry,
+            )
             time.sleep(retry)
             try:
                 response = _request("POST", url, params=params, headers=headers)
@@ -167,12 +172,20 @@ def _fetch_chunk(
                     )
                 )
             return values
+        logger.warning(
+            "The weather request was rejected as a POST (HTTP %s). Sending it again as a GET.",
+            response.status_code,
+        )
         try:
             response = _request("GET", url, params=params, headers=headers)
         except requests.RequestException as exc:
             raise PlannerError("weather_unavailable") from exc
 
     if response.status_code != 200:
+        logger.warning(
+            "The weather request failed (HTTP %s). Reporting the weather as unavailable.",
+            response.status_code,
+        )
         raise PlannerError("weather_unavailable")
     return _decode(response)
 

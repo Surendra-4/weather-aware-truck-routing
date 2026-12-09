@@ -22,8 +22,8 @@ def suggest(query: str) -> tuple[str, list[Place]]:
     towns by size. If it has none or fails, Photon is asked, which is free of
     any quota but takes seconds. If TomTom simply had no matches and Photon
     fails, the answer is an empty list. Only when both providers fail is
-    ``geocoding_unavailable`` raised. Answers from a working provider are
-    cached; failures are not.
+    ``geocoding_unavailable`` raised. An answer is cached unless it is empty
+    and a provider was failing when it was given; an error is never cached.
 
     The page finds cities in a list of its own and asks here only for what
     that list does not hold, so this is called for addresses and small towns.
@@ -55,5 +55,8 @@ def suggest(query: str) -> tuple[str, list[Place]]:
                 error.code,
             )
             return "tomtom", []
-    cache.set(key, result, SUGGEST_CACHE_TTL_S)
+    # Photon finding nothing while TomTom was failing is not kept: TomTom may
+    # know the place once it answers again.
+    if result[1] or not tomtom_failed:
+        cache.set(key, result, SUGGEST_CACHE_TTL_S)
     return result

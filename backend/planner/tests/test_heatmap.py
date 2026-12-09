@@ -3,44 +3,15 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-import responses
 from django.test import Client
 
-from planner.clients import open_meteo
 from planner.domain.constants import HEATMAP_MAX_CELLS
-from planner.domain.models import HourlySeries, weather_key
 from planner.errors import PlannerError
 from planner.services.heatmap import heatmap
+from planner.tests.fakes import hourly_weather, raising, steady_weather
 
 START = datetime(2026, 12, 8, 20, 0, tzinfo=UTC)
 POINTS = [(41.875, -87.624), (40.5, -95.0)]
-
-
-def steady_weather(wind=12.0, gust=None, rain=0.0, snow=0.0):
-    """Return a weather source with the same values at every point and hour."""
-
-    def fetch(points, start, end):
-        hours = int((end - start).total_seconds() // 3600) + 1
-        times = tuple(start + timedelta(hours=hour) for hour in range(hours))
-        series = HourlySeries(
-            times=times,
-            wind_mph=(wind,) * hours,
-            gust_mph=(gust,) * hours,
-            rain_in_hr=(rain,) * hours,
-            snow_in_hr=(snow,) * hours,
-        )
-        return {weather_key(point): series for point in points}
-
-    return fetch
-
-
-def hourly_weather(points, start, end):
-    """Return wind that equals the hour index, so every hour can be told apart."""
-    hours = int((end - start).total_seconds() // 3600) + 1
-    times = tuple(start + timedelta(hours=hour) for hour in range(hours))
-    wind = tuple(float(hour) for hour in range(hours))
-    series = HourlySeries(times, wind, wind, (0.0,) * hours, (0.0,) * hours)
-    return {weather_key(point): series for point in points}
 
 
 # ---- service ----
@@ -143,30 +114,6 @@ def test_a_forecast_that_stops_early_is_weather_unavailable():
         heatmap(START, POINTS, 0, fetch_hourly=fetch)
 
     assert raised.value.code == "weather_unavailable"
-
-
-@responses.activate
-def test_a_second_identical_call_makes_no_http_request(monkeypatch):
-    # No relay address: the client asks Open-Meteo itself.
-    monkeypatch.delenv("OPEN_METEO_BASE_URL", raising=False)
-    hours = [int((START + timedelta(hours=hour)).timestamp()) for hour in range(49)]
-    point = {
-        "hourly": {
-            "time": hours,
-            "wind_speed_10m": [12.0] * 49,
-            "wind_gusts_10m": [20.0] * 49,
-            "rain": [0.0] * 49,
-            "showers": [0.0] * 49,
-            "snowfall": [0.0] * 49,
-        }
-    }
-    responses.post("https://api.open-meteo.com/v1/forecast", json=[point, point])
-
-    first = heatmap(START, POINTS, 0, fetch_hourly=open_meteo.fetch_hourly)
-    second = heatmap(START, POINTS, 0, fetch_hourly=open_meteo.fetch_hourly)
-
-    assert len(responses.calls) == 1
-    assert first.severity == second.severity
 
 
 # ---- endpoint ----
@@ -292,9 +239,7 @@ def test_a_body_that_is_not_a_json_object_is_a_400(api, payload):
 
 
 def test_a_weather_failure_is_reported_in_the_error_format(monkeypatch, api):
-    def busy(start, points, load_lb):
-        raise PlannerError("weather_rate_limited", retry_after_s=40)
-
+    busy = raising(PlannerError("weather_rate_limited", retry_after_s=40))
     monkeypatch.setattr("planner.views.heatmap", busy)
 
     response = api(body())

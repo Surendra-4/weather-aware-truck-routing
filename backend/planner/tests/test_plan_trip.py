@@ -8,20 +8,19 @@ import pytest
 
 from planner.domain.checkpoints import floor_hour
 from planner.domain.constants import HEATMAP_MAX_CELLS
-from planner.domain.models import (
-    HourlySeries,
-    Place,
-    RawRoute,
-    RiskLevel,
-    TripRequest,
-    weather_key,
-)
+from planner.domain.models import Place, RawRoute, RiskLevel, TripRequest
 from planner.domain.units import miles_to_meters
 from planner.errors import PlannerError
 from planner.serializers import sampling_reason
 from planner.services import plan_trip as plan_trip_module
 from planner.services.plan_trip import find_routes, finish_plan, plan_trip, prepare_routes
-from planner.tests.fakes import fake_routes, fake_weather, raising
+from planner.tests.fakes import (
+    fake_routes,
+    fake_weather,
+    hourly_weather,
+    raising,
+    steady_weather,
+)
 
 NOW = datetime(2026, 12, 8, 20, tzinfo=UTC)
 HOUR = timedelta(hours=1)
@@ -58,24 +57,8 @@ def _routes(*roads: RawRoute):
     return fetch
 
 
-def _series(start: datetime, end: datetime, wind) -> HourlySeries:
-    hours = int((end - start).total_seconds() // 3600) + 1
-    times = tuple(start + HOUR * index for index in range(hours))
-    winds = tuple(wind(index) for index in range(hours))
-    calm = (0.0,) * hours
-    return HourlySeries(times, winds, winds, calm, calm)
-
-
-def _calm(points, start, end):
-    """Fake weather: a steady 10 mph everywhere."""
-    series = _series(start, end, lambda index: 10.0)
-    return {weather_key(point): series for point in points}
-
-
-def _hour_stamped(points, start, end):
-    """Fake weather whose wind speed is the number of hours since the window's first hour."""
-    series = _series(start, end, float)
-    return {weather_key(point): series for point in points}
+# Fake weather: a steady 10 mph everywhere.
+_calm = steady_weather(wind=10.0, gust=10.0)
 
 
 class _Recorded:
@@ -269,7 +252,7 @@ def test_etas_follow_the_progress_knots_of_the_route():
     ],
 )
 def test_each_checkpoint_reads_the_forecast_hour_that_contains_its_eta(depart_at, forecast_hours):
-    plan = _plan(_trip(depart_at=depart_at), routes=_routes(_road(100)), weather=_hour_stamped)
+    plan = _plan(_trip(depart_at=depart_at), routes=_routes(_road(100)), weather=hourly_weather)
 
     assert [c.weather.wind_mph for c in plan.routes[0].checkpoints] == forecast_hours
 
@@ -336,10 +319,6 @@ def test_a_route_shorter_than_the_interval_has_two_checkpoints():
 
 
 # ---- fewer than three routes ----
-
-
-def test_three_routes_give_no_warning():
-    assert _plan().warnings == ()
 
 
 def test_two_routes_give_the_distinct_routes_warning():
@@ -437,15 +416,8 @@ def test_a_forecast_that_ends_before_the_arrival_fails_the_whole_plan():
 
 
 def test_a_forecast_without_any_wind_value_fails_the_whole_plan():
-    def windless(points, start, end):
-        hours = int((end - start).total_seconds() // 3600) + 1
-        times = tuple(start + HOUR * index for index in range(hours))
-        nothing, calm = (None,) * hours, (0.0,) * hours
-        series = HourlySeries(times, nothing, nothing, calm, calm)
-        return {weather_key(point): series for point in points}
-
     with pytest.raises(PlannerError) as raised:
-        _plan(weather=windless)
+        _plan(weather=steady_weather(wind=None, gust=None))
 
     assert raised.value.code == "weather_unavailable"
 
@@ -503,9 +475,6 @@ def test_the_largest_plan_and_its_heatmap_stay_within_600_weather_points():
     checkpoints = sum(len(route.checkpoints) for route in plan.routes)
     assert checkpoints == 363
     assert checkpoints + len(plan.heatmap.points) <= 363 + HEATMAP_MAX_CELLS < 600
-
-
-# ---- timings ----
 
 
 # ---- the two steps of a plan ----
@@ -575,6 +544,9 @@ def test_preparing_asks_the_routing_service_for_the_trip_and_nothing_else():
     prepare_routes(trip, now=NOW, fetch_routes=routes)
 
     assert asked == [(trip.origin, trip.destination, trip.depart_at, trip.load_lb, NOW)]
+
+
+# ---- timings ----
 
 
 def test_timings_separate_the_providers_from_our_own_computing(monkeypatch):

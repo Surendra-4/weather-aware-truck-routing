@@ -13,13 +13,25 @@ import os
 import sys
 import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from urllib.parse import quote
 
 import requests
 
+BACKEND = Path(__file__).resolve().parents[1]
+if str(BACKEND) not in sys.path:
+    sys.path.insert(0, str(BACKEND))
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+import django  # noqa: E402
+
+django.setup()
+
+from planner.clients import photon  # noqa: E402
+from planner.clients.tomtom import SEARCH_ASK_FOR, SEARCH_INDEXES, route_params  # noqa: E402
+from planner.domain.constants import SUGGEST_COUNTRIES  # noqa: E402
+
 TOMTOM = "https://api.tomtom.com"
 OPEN_METEO = "https://api.open-meteo.com"
-PHOTON = "https://photon.komoot.io/api/"
 STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
 
 
@@ -35,7 +47,7 @@ def _summary(name: str, ok: bool, details: str) -> None:
     print(f"{name}: {'PASS' if ok else 'FAIL'} ({details})")
 
 
-def check_tomtom_route(*, long_route: bool = False, alternatives: int = 2) -> tuple[bool, str]:
+def check_tomtom_route(*, long_route: bool = False) -> tuple[bool, str]:
     key = _env("TOMTOM_API_KEY")
     if not key:
         return False, "TOMTOM_API_KEY is missing"
@@ -43,73 +55,43 @@ def check_tomtom_route(*, long_route: bool = False, alternatives: int = 2) -> tu
         origin, destination = (40.7128, -74.0060), (34.0522, -118.2437)
     else:
         origin, destination = (41.8756, -87.6244), (39.7392, -104.9849)
-    depart = datetime.now(UTC) + timedelta(hours=2)
+    now = datetime.now(UTC)
     path = f"{origin[0]:.5f},{origin[1]:.5f}:{destination[0]:.5f},{destination[1]:.5f}"
+    # The request the app sends for a 42,000 lb load leaving in two hours.
     params = [
         ("key", key),
-        ("maxAlternatives", alternatives),
-        ("travelMode", "truck"),
-        ("vehicleCommercial", "true"),
-        ("vehicleWeight", round((42_000 + 35_000) * 0.45359237)),
-        ("departAt", depart.isoformat()),
-        ("traffic", "true"),
-        ("routeType", "fastest"),
-        ("routeRepresentation", "polyline"),
-        ("extendedRouteRepresentation", "travelTime"),
-        ("extendedRouteRepresentation", "distance"),
+        *route_params(now + timedelta(hours=2), 42_000, alternatives=2, now=now),
     ]
     started = time.monotonic()
     try:
-        # Streaming separates TomTom's own computing (until the first byte)
-        # from the download of the geometry.
         response = requests.get(
-            f"{TOMTOM}/routing/1/calculateRoute/{path}/json",
-            timeout=30,
-            params=params,
-            stream=True,
+            f"{TOMTOM}/routing/1/calculateRoute/{path}/json", timeout=30, params=params
         )
-        first_byte = time.monotonic() - started
-        content = response.content
-        wire_kb = response.raw.tell() / 1024
         body = response.json()
     except (requests.RequestException, ValueError):
         # Here and in every check below, a failed request is reported without
         # its exception: the exception's text can hold the URL, and a TomTom
         # URL carries the API key.
-        return long_route, f"status=error, seconds={time.monotonic() - started:.1f}"
+        return False, f"status=error, seconds={time.monotonic() - started:.1f}"
     elapsed = time.monotonic() - started
     routes = body.get("routes", []) if isinstance(body, dict) else []
-    transfer = (
-        f"first_byte={first_byte:.1f}, download_kb={wire_kb:.0f}, json_kb={len(content) / 1024:.0f}"
-    )
-    if long_route or alternatives != 2:
-        return True, (
-            f"status={response.status_code}, routes={len(routes)}, {transfer}, "
-            f"seconds={elapsed:.1f}"
-        )
     if response.status_code != 200 or not routes:
         return False, f"status={response.status_code}, routes={len(routes)}, seconds={elapsed:.1f}"
+    if long_route:
+        return True, f"status={response.status_code}, routes={len(routes)}, seconds={elapsed:.1f}"
     first = routes[0] if isinstance(routes[0], dict) else {}
     points = sum(len(leg.get("points", [])) for leg in first.get("legs", []))
     progress = len(first.get("progress") or [])
     duration = first.get("summary", {}).get("travelTimeInSeconds")
     ok = bool(points and duration is not None)
-    return ok, (
-        f"routes={len(routes)}, points={points}, progress={progress}, {transfer}, "
-        f"seconds={elapsed:.1f}"
-    )
+    return ok, f"routes={len(routes)}, points={points}, progress={progress}, seconds={elapsed:.1f}"
 
 
 def check_photon() -> tuple[bool, str]:
-    params = {"q": "chica", "limit": 6, "lang": "en", "bbox": "-168,14,-52,72"}
+    params = {"q": "chica", "limit": 6, "lang": "en", "bbox": photon.BBOX}
     started = time.monotonic()
     try:
-        response = requests.get(
-            PHOTON,
-            timeout=3,
-            params=params,
-            headers={"User-Agent": "truck-routing-demo/1.0"},
-        )
+        response = requests.get(photon.URL, timeout=3, params=params, headers=photon.HEADERS)
         body = response.json()
     except (requests.RequestException, ValueError):
         return False, "request failed"
@@ -130,78 +112,7 @@ def check_photon() -> tuple[bool, str]:
     )
 
 
-SUGGEST_QUERIES = ("chi", "chic", "new y", "los an", "san f", "dal", "1600 pennsylvania ave")
-PLACE_LAYERS = ("city", "locality", "district", "county", "state")
-
-
-def _photon_labels(query: str, **extra) -> tuple[float, list[str]]:
-    """Ask Photon for places in North America. Return the seconds it took and what it found."""
-    params: list[tuple[str, str]] = [
-        ("q", query),
-        ("limit", str(extra.pop("limit", 6))),
-        ("lang", "en"),
-        ("bbox", "-168,14,-52,72"),
-    ]
-    params += [("layer", layer) for layer in extra.pop("layers", ())]
-    started = time.monotonic()
-    response = requests.get(
-        PHOTON, timeout=10, params=params, headers={"User-Agent": "truck-routing-demo/1.0"}
-    )
-    seconds = time.monotonic() - started
-    labels = []
-    for feature in response.json().get("features", []):
-        props = feature.get("properties") or {}
-        kind = f"{props.get('type')}/{props.get('osm_value')}"
-        name = props.get("name") or props.get("street") or ""
-        labels.append(f"{name}, {props.get('state') or props.get('country')} [{kind}]")
-    return seconds, labels
-
-
-def _tomtom_labels(query: str) -> tuple[float, list[str]]:
-    """Ask TomTom's search-as-you-type for places. Return the seconds it took and what it found."""
-    started = time.monotonic()
-    response = requests.get(
-        f"{TOMTOM}/search/2/search/{quote(query, safe='')}.json",
-        timeout=10,
-        params={
-            "key": _env("TOMTOM_API_KEY"),
-            "typeahead": "true",
-            "limit": 6,
-            "countrySet": "US,CA,MX",
-            # Places and addresses, no shops or sights.
-            "idxSet": "Geo,PAD,Addr,Str",
-        },
-    )
-    seconds = time.monotonic() - started
-    labels = []
-    for result in response.json().get("results", []):
-        address = result.get("address") or {}
-        labels.append(
-            f"{address.get('freeformAddress')} [{result.get('entityType') or result.get('type')}]"
-        )
-    return seconds, labels
-
-
-def compare_suggestions() -> int:
-    """Print what each place search answers for a few half-typed names, and how fast.
-
-    For choosing parameters by eye. Nothing is checked, and no URL is printed.
-    """
-    for query in SUGGEST_QUERIES:
-        print(f"\n{query!r}")
-        try:
-            for name, (seconds, labels) in (
-                ("photon as used", _photon_labels(query)),
-                ("photon, places only", _photon_labels(query, layers=PLACE_LAYERS, limit=10)),
-                ("tomtom typeahead", _tomtom_labels(query)),
-            ):
-                print(f"  {name} ({seconds:.2f} s): " + " | ".join(labels))
-        except (requests.RequestException, ValueError):
-            print("  request failed")
-    return 0
-
-
-def check_geocode() -> tuple[bool, str]:
+def check_tomtom_search() -> tuple[bool, str]:
     key = _env("TOMTOM_API_KEY")
     if not key:
         return False, "TOMTOM_API_KEY is missing"
@@ -214,9 +125,9 @@ def check_geocode() -> tuple[bool, str]:
             params={
                 "key": key,
                 "typeahead": "true",
-                "limit": 10,
-                "countrySet": "US,CA,MX",
-                "idxSet": "Geo,PAD,Addr,Str",
+                "limit": SEARCH_ASK_FOR,
+                "countrySet": ",".join(SUGGEST_COUNTRIES),
+                "idxSet": SEARCH_INDEXES,
             },
         )
         body = response.json()
@@ -366,7 +277,7 @@ def run_all() -> int:
         ("tomtom_route", check_tomtom_route),
         ("tomtom_route_long", lambda: check_tomtom_route(long_route=True)),
         ("photon", check_photon),
-        ("tomtom_geocode", check_geocode),
+        ("tomtom_search", check_tomtom_search),
         ("open_meteo", check_open_meteo),
         ("basemap", check_basemap),
     ):
@@ -377,7 +288,7 @@ def run_all() -> int:
     return (
         0
         if all(
-            ok for name, ok, _ in checks if name in {"tomtom_route", "tomtom_geocode", "open_meteo"}
+            ok for name, ok, _ in checks if name in {"tomtom_route", "tomtom_search", "open_meteo"}
         )
         else 1
     )
@@ -386,26 +297,7 @@ def run_all() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--relay", action="store_true", help="run only the Cloudflare relay check")
-    parser.add_argument(
-        "--route-timing",
-        action="store_true",
-        help="time TomTom alone: both trips, with two alternatives and with none",
-    )
-    parser.add_argument(
-        "--suggest",
-        action="store_true",
-        help="print what Photon and TomTom answer for half-typed place names, and how fast",
-    )
     args = parser.parse_args()
-    if args.suggest:
-        return compare_suggestions()
-    if args.route_timing:
-        for long_route in (False, True):
-            for alternatives in (2, 0):
-                ok, details = check_tomtom_route(long_route=long_route, alternatives=alternatives)
-                name = f"tomtom_route{'_long' if long_route else ''}_alternatives_{alternatives}"
-                _summary(name, ok, details)
-        return 0
     if args.relay:
         ok, details = check_relay()
         _summary("relay", ok, details)

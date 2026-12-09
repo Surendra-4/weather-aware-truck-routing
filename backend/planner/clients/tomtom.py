@@ -201,7 +201,10 @@ def _request_routes(
     parsed = [_parse_route(item) for item in body.get("routes") or []]
     routes = [route for route in parsed if route is not None]
     if not routes:
+        # TomTom names a trip that has no route with an error code, handled
+        # above. A 200 that holds no route is an answer that could not be read.
         logger.warning("TomTom routing answered 200 without readable routes")
+        raise PlannerError("routing_unavailable")
     return routes
 
 
@@ -249,6 +252,7 @@ def fetch_routes(
     except PlannerError as error:
         if error.code != "upstream_timeout":
             raise
+        logger.warning("The TomTom route request timed out. Asking again for a single route.")
         routes = _request_routes(*request, alternatives=0, timeout=MAIN_TIMEOUT_S, now=now)
 
     for options in FALLBACK_OPTIONS:
@@ -261,11 +265,9 @@ def fetch_routes(
         except PlannerError as error:
             logger.warning("A TomTom fallback route request failed (%s) and is skipped", error.code)
             continue
-        if candidates and not any(is_duplicate(candidates[0], route) for route in routes):
+        if not any(is_duplicate(candidates[0], route) for route in routes):
             routes.append(candidates[0])
 
-    if not routes:
-        raise PlannerError("no_route_found")
     routes = routes[:MAX_ROUTES]
     cache.set(key, routes, ROUTE_CACHE_TTL_S)
     return routes

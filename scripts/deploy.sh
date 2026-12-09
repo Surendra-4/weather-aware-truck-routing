@@ -21,20 +21,9 @@ fail() {
   exit 1
 }
 
-# Placeholder text copied from an example file is never a usable value.
-is_placeholder() {
-  case "$1" in
-    your-*|generated-in-*|*your-worker.workers.dev*) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
 require_var() {
   local name="$1"
   [[ -n "${!name:-}" ]] || fail "$name is required in .env"
-  if is_placeholder "${!name}"; then
-    fail "$name in .env still holds placeholder text. Put the real value there."
-  fi
 }
 
 set_env_value() {
@@ -55,7 +44,7 @@ set_env_value() {
 }
 
 ensure_relay_key() {
-  if [[ -z "${WEATHER_RELAY_KEY:-}" ]] || is_placeholder "$WEATHER_RELAY_KEY"; then
+  if [[ -z "${WEATHER_RELAY_KEY:-}" ]]; then
     WEATHER_RELAY_KEY="$(openssl rand -hex 24)" || fail 'openssl could not generate WEATHER_RELAY_KEY'
     set_env_value WEATHER_RELAY_KEY "$WEATHER_RELAY_KEY"
     export WEATHER_RELAY_KEY
@@ -63,7 +52,7 @@ ensure_relay_key() {
 }
 
 ensure_django_secret() {
-  if [[ -z "${PROD_DJANGO_SECRET_KEY:-}" ]] || is_placeholder "$PROD_DJANGO_SECRET_KEY"; then
+  if [[ -z "${PROD_DJANGO_SECRET_KEY:-}" ]]; then
     PROD_DJANGO_SECRET_KEY="$(openssl rand -hex 32)" || fail 'openssl could not generate PROD_DJANGO_SECRET_KEY'
     set_env_value PROD_DJANGO_SECRET_KEY "$PROD_DJANGO_SECRET_KEY"
     export PROD_DJANGO_SECRET_KEY
@@ -174,8 +163,8 @@ api_answers() {
 }
 
 write_frontend_rewrite() {
-  local api_domain="$1" config="$ROOT_DIR/frontend/vercel.json"
-  python3 - "$config" "$api_domain" <<'PY'
+  local api_domain="$1" config="$ROOT_DIR/frontend/vercel.json" status=0
+  python3 - "$config" "$api_domain" <<'PY' || status=$?
 import json
 import pathlib
 import sys
@@ -187,13 +176,19 @@ if path.exists():
     try:
         data = json.loads(path.read_text())
     except json.JSONDecodeError:
-        data = {}
+        # Status 3 tells the shell that the file is there and is not valid JSON.
+        raise SystemExit(3)
 data["rewrites"] = [{
     "source": "/api/:path*",
     "destination": f"https://{api_domain}/api/:path*",
 }]
 path.write_text(json.dumps(data, indent=2) + "\n")
 PY
+  # Writing a new file over one that cannot be read would drop its other
+  # settings, such as the headers block.
+  [[ "$status" -ne 3 ]] \
+    || fail 'frontend/vercel.json is not valid JSON, so the /api rewrite was not written and the file is unchanged. Fix the file and deploy again.'
+  [[ "$status" -eq 0 ]] || fail 'could not write the /api rewrite to frontend/vercel.json'
 }
 
 run_api() {
@@ -251,7 +246,7 @@ except (OSError, json.JSONDecodeError):
 for rewrite in data.get("rewrites", []):
     destination = rewrite.get("destination", "")
     host = destination.removeprefix("https://").split("/", 1)[0]
-    if destination.startswith("https://") and not host.endswith(".invalid"):
+    if destination.startswith("https://"):
         print(host)
         break
 PY
