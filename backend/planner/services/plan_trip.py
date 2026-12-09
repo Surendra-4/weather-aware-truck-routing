@@ -19,12 +19,9 @@ from planner.domain.checkpoints import (
 )
 from planner.domain.constants import (
     HEATMAP_HOURS,
-    HEATMAP_MAX_CELLS,
-    HEATMAP_MIN_CELLS,
     MAX_ROUTES,
     ROUTE_MAX_POINTS,
     ROUTE_SIMPLIFY_START_M,
-    WEATHER_POINTS_PER_PLAN,
 )
 from planner.domain.corridor import corridor_grid
 from planner.domain.geo import Point, bbox, cumulative_distances, simplify_to_limit
@@ -125,16 +122,6 @@ def _route_plan(
     return plan, simplified
 
 
-def heatmap_cell_budget(checkpoint_count: int) -> int:
-    """Return how many heatmap cells a plan may have.
-
-    The plan's checkpoints and its heatmap cells share one budget of weather
-    points, so a plan with few checkpoints gets a finer heatmap.
-    """
-    spare = WEATHER_POINTS_PER_PLAN - checkpoint_count
-    return max(HEATMAP_MIN_CELLS, min(HEATMAP_MAX_CELLS, spare))
-
-
 def plan_trip(
     request: TripRequest,
     *,
@@ -179,7 +166,7 @@ def plan_trip(
         geometries.append(simplified)
     ranked, recommendation = recommend(plans)
 
-    cell_size_m, cells = corridor_grid(geometries, heatmap_cell_budget(len(positions)))
+    cell_size_m, cells = corridor_grid(geometries)
     heatmap = HeatmapGrid(first_hour, HEATMAP_HOURS, cell_size_m, cells)
 
     warnings = []

@@ -6,12 +6,13 @@ from types import SimpleNamespace
 
 import pytest
 
+from planner.domain.constants import HEATMAP_MAX_CELLS
 from planner.domain.models import HourlySeries, Place, RawRoute, RiskLevel, TripRequest
 from planner.domain.units import miles_to_meters
 from planner.errors import PlannerError
 from planner.serializers import sampling_reason
 from planner.services import plan_trip as plan_trip_module
-from planner.services.plan_trip import heatmap_cell_budget, plan_trip
+from planner.services.plan_trip import plan_trip
 from planner.tests.fakes import fake_routes, fake_weather
 
 NOW = datetime(2026, 12, 8, 20, tzinfo=UTC)
@@ -479,11 +480,10 @@ def test_heatmap_starts_at_the_departure_floored_to_the_hour(minutes_past):
     assert plan.heatmap.hours == 48
 
 
-def test_heatmap_grid_covers_the_routes_within_its_cell_budget():
+def test_heatmap_grid_covers_the_routes_with_at_most_150_cells():
     plan = _plan()
 
-    checkpoints = sum(len(route.checkpoints) for route in plan.routes)
-    assert 1 <= len(plan.heatmap.points) <= heatmap_cell_budget(checkpoints) == 400
+    assert 1 <= len(plan.heatmap.points) <= HEATMAP_MAX_CELLS == 150
     assert plan.heatmap.cell_size_m >= 8_000
     lats = [lat for lat, _ in plan.heatmap.points]
     lons = [lon for _, lon in plan.heatmap.points]
@@ -493,27 +493,15 @@ def test_heatmap_grid_covers_the_routes_within_its_cell_budget():
     assert all(-0.6 < lat < 1.6 and -0.6 < lon < 1.6 for lat, lon in plan.heatmap.points)
 
 
-@pytest.mark.parametrize(
-    ("checkpoints", "cells"),
-    [(0, 400), (17, 400), (150, 400), (151, 399), (183, 367), (363, 187), (400, 150), (900, 150)],
-)
-def test_heatmap_cell_budget_is_what_the_checkpoints_leave_of_550_points(checkpoints, cells):
-    assert heatmap_cell_budget(checkpoints) == cells
-
-
-def test_a_plan_and_its_heatmap_stay_within_600_weather_points():
-    # 360 intervals on three routes is at most 363 checkpoints.
-    assert all(count + heatmap_cell_budget(count) <= 600 for count in range(364))
-
-
-def test_a_plan_with_many_checkpoints_gets_a_coarser_heatmap():
+def test_the_largest_plan_and_its_heatmap_stay_within_600_weather_points():
+    # 360 intervals on three routes is at most 363 checkpoints, and the heatmap adds 150.
     roads = [_road(1_200, lat=2 * index, mph=60) for index in range(3)]
 
     plan = _plan(_trip(interval_mi=10), routes=_routes(*roads), weather=_calm)
 
     checkpoints = sum(len(route.checkpoints) for route in plan.routes)
     assert checkpoints == 363
-    assert len(plan.heatmap.points) <= 187
+    assert checkpoints + len(plan.heatmap.points) <= 363 + HEATMAP_MAX_CELLS < 600
 
 
 # ---- timings ----
@@ -570,6 +558,6 @@ def test_computing_a_plan_for_three_3000_mile_routes_takes_under_1_5_seconds():
 
     assert [len(route.checkpoints) for route in plan.routes] == [121, 121, 121]
     assert plan.sampling.interval_mi == 25
-    assert 1 <= len(plan.heatmap.points) <= heatmap_cell_budget(363)
+    assert 1 <= len(plan.heatmap.points) <= HEATMAP_MAX_CELLS
     # Everything except the two fakes: sampling, risk, simplifying, segments, the grid.
     assert plan.timings.compute_ms < 1_500

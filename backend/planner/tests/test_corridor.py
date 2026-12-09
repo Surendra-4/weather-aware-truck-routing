@@ -50,11 +50,11 @@ def test_a_300_mile_route_gives_at_most_150_cells_when_150_are_allowed():
     assert size > 8_000
 
 
-def test_the_default_limit_is_400_cells():
+def test_the_default_limit_is_150_cells():
     _, centres = corridor_grid([_eastward_line(300, 300)])
 
-    assert HEATMAP_MAX_CELLS == 400
-    assert 150 < len(centres) <= 400
+    assert HEATMAP_MAX_CELLS == 150
+    assert 1 <= len(centres) <= 150
 
 
 @pytest.mark.parametrize("max_cells", [150, 187, 250, 400])
@@ -93,7 +93,7 @@ def test_cell_size_starts_at_8_km_and_grows_by_a_fifth_at_a_time():
 
 
 def test_a_short_route_keeps_the_starting_8_km_cells():
-    size, centres = corridor_grid([_eastward_line(5, 50)])
+    size, centres = corridor_grid([_eastward_line(5, 50)], 400)
 
     assert size == 8_000
     assert len(centres) <= 400
@@ -134,7 +134,8 @@ def test_centres_are_rounded_to_3_decimals():
 def test_the_corridor_reaches_30_miles_from_the_route_and_no_further():
     route = _eastward_line(5, 60)
 
-    size, centres = corridor_grid([route])
+    # Enough cells are allowed for this short route to keep the starting 8 km size.
+    size, centres = corridor_grid([route], 400)
 
     assert size == 8_000
     farthest_mi = max(
@@ -149,7 +150,7 @@ def test_the_corridor_reaches_30_miles_from_the_route_and_no_further():
 def test_cells_cover_both_sides_of_the_route():
     route = _eastward_line(300, 300)
 
-    _, centres = corridor_grid([route])
+    _, centres = corridor_grid([route], 400)
 
     assert min(lat for lat, _ in centres) < 40.0 - 0.3
     assert max(lat for lat, _ in centres) > 40.0 + 0.3

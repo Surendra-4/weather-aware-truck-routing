@@ -33,12 +33,11 @@ DUPLICATE_WITHIN_MI = 1
 # close to now is sent without one.
 DEPART_AT_MIN_LEAD_MIN = 5
 
-# Weather sampling. Open-Meteo allows 600 points a minute. One plan may use
-# this many intervals across all of its routes, and the heatmap gets whatever
-# is left of the plan's point budget, within the bounds below.
+# Weather sampling. Open-Meteo allows 600 points a minute and 10,000 a day.
+# One plan may use this many intervals across all of its routes (at most 363
+# checkpoints), and its heatmap at most HEATMAP_MAX_CELLS more points.
 ALLOWED_INTERVALS_MI = (10, 25, 50)
 MAX_INTERVALS_PER_PLAN = 360
-WEATHER_POINTS_PER_PLAN = 550
 WEATHER_CHUNK = 300
 WEATHER_GET_CHUNK = 100
 WEATHER_RETRY_AFTER_MAX_WAIT_S = 3
@@ -49,8 +48,7 @@ AVG_RISK_TIE_TOLERANCE = 0.05
 
 # Heatmap
 HEATMAP_HOURS = 48
-HEATMAP_MIN_CELLS = 150
-HEATMAP_MAX_CELLS = 400
+HEATMAP_MAX_CELLS = 150
 HEATMAP_BUFFER_MI = 30
 HEATMAP_START_CELL_M = 8_000
 HEATMAP_CELL_GROWTH = 1.2

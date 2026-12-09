@@ -85,11 +85,11 @@ If every route has No Travel miles, the app says travel is not advised and names
 
 - Forecasts come from Open-Meteo and reach 16 days ahead. A departure can be up to 10 days ahead and a trip up to 96 hours long.
 - One plan may sample 360 intervals across its routes. If the chosen interval needs more, the next one is used and the app says so. Three routes of about 1,200 miles fit at 10 miles; coast to coast is sampled every 25.
-- The heatmap grid has 150 to 400 cells, depending on how many weather points the checkpoints left unused. It shows a continuous 0–1 severity built from the same thresholds, so ordinary weather is visible too. Hour 0 is the departure time rounded down to the hour.
+- The heatmap grid has at most 150 cells, so a long trip gets large cells (about 100 km for Chicago to Denver). More cells would use up the free weather quota about twice as fast. The heatmap shows a continuous 0–1 severity built from the same thresholds, so ordinary weather is visible too. Hour 0 is the departure time rounded down to the hour.
 - Place search is limited to North America, and all units are miles, mph, lb and inches.
 - Routes that cross the 180° meridian are not handled.
 - Caches are in memory and are lost when a serverless instance restarts. They only save time.
-- TomTom, Open-Meteo, Photon, OpenFreeMap, Vercel Hobby and Cloudflare Workers are free tiers with their own limits. The API is throttled to 30 plans a minute for the whole site.
+- TomTom, Open-Meteo, Photon, OpenFreeMap, Vercel Hobby and Cloudflare Workers are free tiers with their own limits. Open-Meteo allows 600 weather points a minute and 10,000 a day, and one trip uses 150 to 513 of them. When that limit is reached the app says the weather service is busy, counts down and tries again by itself.
 
 ## API
 
