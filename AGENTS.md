@@ -26,14 +26,14 @@
 
 **Stack**
 - Backend: Django 5.2 LTS + Django REST Framework on Python 3.12 (`uv venv --python 3.12`), in `backend/`. No database.
-- Frontend: React + TypeScript on Vite, Tailwind, MapLibre GL JS used directly (no React map wrapper), in `frontend/`.
+- Frontend: React + TypeScript on Vite, plain CSS, MapLibre GL JS used directly (no React map wrapper), in `frontend/`.
 - Weather relay: a Cloudflare Worker in `relay/`.
 - Hosting: two Vercel projects (API and frontend). The frontend rewrites `/api/*` to the API project.
 
 **Versions** (pin the exact versions that install in M0.2 and M0.3)
 - Python 3.12, Django 5.2.x LTS, Django REST Framework 3.x, `requests`, `python-dotenv`.
-- Node 22 or newer (25 is installed), React 19, Vite and TypeScript from the `react-ts` template, `maplibre-gl` 5.x, Tailwind 4.
-- Dev tools: `pytest`, `pytest-django`, `responses`, `ruff`; Vitest, Testing Library, Playwright (Chromium).
+- Node 22 or newer (25 is installed), React 19, Vite and TypeScript from the `react-ts` template, `maplibre-gl` 5.x.
+- Dev tools: `pytest`, `pytest-django`, `responses`, `ruff`; Oxlint, Prettier, Vitest, Testing Library, Playwright (Chromium).
 
 **Folder layout** (full tree in `PLAN.md` section 11)
 - `backend/config/` Django settings, URLs, WSGI.
