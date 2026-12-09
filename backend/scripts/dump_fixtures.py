@@ -28,30 +28,37 @@ NOW = datetime(2026, 12, 8, 20, tzinfo=UTC)
 OUT = ROOT / "frontend" / "e2e" / "fixtures"
 
 
-def main() -> None:
+def build() -> tuple[dict, dict]:
+    """Return the plan and heatmap payloads the browser tests are served."""
     request = TripRequest(
-        Place("Chicago, IL", 41.8756, -87.6244),
-        Place("Denver, CO", 39.7392, -104.9849),
+        # The fake routes run from (0, 0) to (1, 1), whatever the request says.
+        Place("Fixture origin", 0.0, 0.0),
+        Place("Fixture destination", 1.0, 1.0),
         NOW,
         42_000,
         25,
     )
     plan = plan_trip(request, now=NOW, fetch_routes=fake_routes, fetch_hourly=fake_weather)
-    OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "plan.json").write_text(json.dumps(_plan_json(plan), indent=2) + "\n")
     forecast = heatmap(
         plan.heatmap.start,
         list(plan.heatmap.points),
         request.load_lb,
         fetch_hourly=fake_weather,
     )
-    payload = {
+    heatmap_payload = {
         "start": forecast["start"].isoformat().replace("+00:00", "Z"),
         "hours": forecast["hours"],
         "times": [item.isoformat().replace("+00:00", "Z") for item in forecast["times"]],
         "severity": forecast["severity"],
     }
-    (OUT / "heatmap.json").write_text(json.dumps(payload, indent=2) + "\n")
+    return _plan_json(plan), heatmap_payload
+
+
+def main() -> None:
+    plan_payload, heatmap_payload = build()
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "plan.json").write_text(json.dumps(plan_payload, indent=2) + "\n")
+    (OUT / "heatmap.json").write_text(json.dumps(heatmap_payload, indent=2) + "\n")
 
 
 if __name__ == "__main__":

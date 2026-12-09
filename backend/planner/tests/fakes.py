@@ -9,12 +9,17 @@ from planner.domain.units import miles_to_meters
 
 
 def fake_routes(origin: Place, destination: Place, depart_at: datetime, load_lb: int, *, now=None):
-    """Return three deterministic straight routes with different lengths."""
+    """Return three deterministic routes from (0, 0) to (1, 1) that bow apart.
+
+    Route B runs straight; A and C bow to either side, so the three lines can be
+    told apart and clicked on a map. Lengths are fixed and do not depend on the
+    request: A is 120 miles, B is 110 and C is 100, all driven at 50 mph.
+    """
     del origin, destination, depart_at, load_lb, now
     routes = []
-    for index, miles in enumerate((120, 110, 100)):
-        end_lat = 1.0 + index * 0.1
-        points = ((0.0, 0.0), (end_lat, 1.0 + index * 0.1))
+    shapes = ((120, (0.2, 0.6)), (110, (0.5, 0.5)), (100, (0.6, 0.2)))
+    for index, (miles, middle) in enumerate(shapes):
+        points = ((0.0, 0.0), middle, (1.0, 1.0))
         length_m = miles_to_meters(miles)
         duration_s = (miles / 50) * 3600
         routes.append(
@@ -30,16 +35,22 @@ def fake_routes(origin: Place, destination: Place, depart_at: datetime, load_lb:
 
 
 def fake_weather(points, start: datetime, end: datetime):
-    """Return hourly weather with a severe wind band on the second route."""
+    """Return hourly weather with a severe wind band that only route B crosses.
+
+    Inside the band around (0.5, 0.5) the wind is a steady 40 mph. Everywhere
+    else it is calm and cycles through 12, 14, 16 and 18 mph hour by hour, so
+    the heatmap changes when the forecast slider moves. Gusts are 2 mph higher.
+    """
     hours = int((end - start).total_seconds() // 3600) + 1
     times = tuple(start + timedelta(hours=index) for index in range(hours))
     result = {}
     for lat, lon in points:
-        wind = 40.0 if 0.45 < lat < 0.55 and 0.45 < lon < 0.55 else 12.0
+        in_band = 0.4 < lat < 0.6 and 0.4 < lon < 0.6
+        wind = tuple(40.0 if in_band else 12.0 + 2.0 * (index % 4) for index in range(hours))
         result[(round(lat, 3), round(lon, 3))] = HourlySeries(
             times=times,
-            wind_mph=tuple(wind for _ in times),
-            gust_mph=tuple(wind + 2 for _ in times),
+            wind_mph=wind,
+            gust_mph=tuple(value + 2 for value in wind),
             rain_in_hr=tuple(0.0 for _ in times),
             snow_in_hr=tuple(0.0 for _ in times),
         )
