@@ -2,8 +2,7 @@
 
 ## Current status
 - Live: https://truck-weather-routing-two.vercel.app (API: https://truck-weather-routing-api-zeta.vercel.app; the weather relay is a Cloudflare Worker whose address is `RELAY_URL` in `.env`).
-- A review on 2026-12-09 (`REVIEW.md`, not committed) listed 7 must-fix, 27 should-fix and 13 nice-to-have findings. All are fixed in the repository.
-- **The site still runs the version from before the second round of fixes.** Redeploying, the live checks, the new screenshots and the push are waiting for this machine's network: see "Blocked".
+- A review on 2026-12-09 (`REVIEW.md`, not committed) listed 7 must-fix, 27 should-fix and 13 nice-to-have findings. All are fixed and deployed except N13 (a finer heatmap grid), which was tried and taken back: see "Deviations".
 
 ## Done
 - M0.1 repository hygiene — c754ecf
@@ -32,7 +31,7 @@
 
 ## Deviations from the plan
 - **D7, sampling interval.** The plan steps the interval up when the longest route needs more than 120 intervals. That refused 10-mile sampling for Chicago to Denver, the plan's own example, because TomTom's third option is a 1,340-mile detour. The interval now steps up when all routes together need more than 360 intervals (`MAX_INTERVALS_PER_PLAN`). A plan still uses at most 363 checkpoints. The notice reads "This trip's route options total N miles, …". PLAN.md was not edited.
-- **Heatmap cells.** The plan caps the grid at 150 cells. The grid now gets the weather points the checkpoints leave unused, from 150 up to 400 (`heatmap_cell_budget`), so a plan and its heatmap stay within 550 of Open-Meteo's 600 points a minute. The API accepts up to 400 points.
+- **Heatmap cells stay at 150, as the plan says.** A grid of up to 400 cells was built and removed again. It made nearly every plan cost about 550 weather points, and Open-Meteo allows 600 a minute and 10,000 a day: one plan a minute and about 18 a day. `check_live.py` hit that limit on its second trip. With 150 cells a typical trip uses about 300 points. The price is large cells on long trips (103 km for Chicago to Denver).
 - **`sampling.reason` is not repeated in `warnings`.** The plan's contract lists only two warnings; the earlier code sent the notice in both places.
 - **Recommendation ranks.** `recommend()` returns routes in their original order with `rank` set, which is the order the API sends.
 - **Simplifying to 3,000 points.** Each further pass simplifies the previous result rather than the full line. It is far quicker and stays within the doubled tolerance.
@@ -50,9 +49,7 @@
 - **Not built:** M6.4, the optional truck position marker.
 
 ## Blocked
-- **This machine's network, since about 03:00 UTC on 2026-12-09.** Connections to TomTom, Open-Meteo, Photon, Vercel and GitHub time out; DNS resolves and Cloudflare-hosted services answer. Nothing in the repository causes it, and the earlier ~18 s stalls to Vercel were the same network.
-  - Waiting on it: `./scripts/deploy.sh`, `check_live.py` against the site, `npm run e2e:live`, `npm run e2e:docs` (the walkthrough's screenshots 04 to 06 do not exist until it runs), and `git push`.
-  - Options: wait for the network, or run those five commands from another connection.
+- Nothing. (For about an hour from 03:00 UTC on 2026-12-09 this machine could not connect to TomTom, Open-Meteo, Photon, Vercel or GitHub, while Cloudflare-hosted services answered. The earlier ~18 s stalls to Vercel were the same network.)
 
 ## Needs the user
 - The Vercel and Cloudflare tokens in `.env` are both named `truck-routing-deploy` and expire on 2027-01-08. Create new ones to deploy after that.
@@ -72,8 +69,11 @@
 - **M5–M7.** `npm run lint` (Oxlint and Prettier, no warnings), `typecheck`, 69 unit tests, the build, and 43 mocked browser tests pass. MapLibre is in its own chunk (1,029 KB, 273 KB gzipped). Screenshots inspected at 1280×720 with the fixture plan.
 - **M6.3 performance.** Sweeping the slider from 0 to 48 in quarter-hour steps on a real GPU (Apple M1, Metal): mean frame 16.6 ms, 95th percentile 17.5 ms, worst 17.6 ms, no long tasks, 0.04 ms per heatmap update.
 - **M7.2.** Three 3,000-mile routes of 40,000 points are planned with under 1.5 s of our own computing (asserted in `test_plan_trip.py`).
-- **Hosted site, first deployment (before the second round of fixes).** `npm run e2e:live` passed against it. Chicago to Denver took 7 to 11 s and New York to Los Angeles 31.7 s there; the rework above removes most of the computing those times included. Sending about 2,000 requests in a few minutes to measure a network stall made Vercel show its security checkpoint to this machine for about 15 minutes. Do not repeat that.
-- **CI.** Green on GitHub for commit ac9b2da, the last one pushed.
+- **Hosted site (M8.1), final deployment.** `check_live.py https://truck-weather-routing-two.vercel.app` passes:
+  - Chicago to Denver at 25 miles: 5.3 s (TomTom 3.4 s, weather 0.3 s, our computing 0.6 s), 32 KB gzipped, heatmap 128 cells of 103 km in 1.2 s. The first deployment took 7 to 11 s.
+  - New York to Los Angeles at 10 miles: stepped up to 25, 8.3 s (our computing 1.7 s), 75 KB gzipped. Target of 30 s met; the first deployment took 31.7 s.
+  - Hand checks on the live answers: gust 58.8 mph is No Travel; gust 49.7 mph at 42,000 lb is No Travel under load rule L2.
+- **Vercel's checkpoint.** During the first deployment, about 2,000 requests in a few minutes (measuring a network stall) made Vercel show its security checkpoint to this machine for about 15 minutes. Do not repeat that. The live checks here use a handful of requests.
 
 ## Requirement audit
 | ID | Status | Evidence |
@@ -95,7 +95,7 @@
 | R17 third-party APIs | Met | `check_providers.py` |
 | K1–K3, L1–L3 | Met | `test_risk.py` |
 | P1–P4 | Met | `test_recommend.py` |
-| DEL1 GitHub repository | Met | Public. The latest commits are not pushed yet (see Blocked) |
-| DEL2 hosted application | Met | URL above, running the earlier version (see Blocked) |
+| DEL1 GitHub repository | Met | Public, CI green |
+| DEL2 hosted application | Met | URL above; `check_live.py`, `e2e/live.spec.ts` |
 | E1–E4 | See `REVIEW.md` | |
-| G1 correctness over features | Met | Nothing beyond the plan except the request retries and the finer heatmap grid |
+| G1 correctness over features | Met | Nothing beyond the plan except the request retries |
