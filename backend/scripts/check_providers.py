@@ -35,7 +35,7 @@ def _summary(name: str, ok: bool, details: str) -> None:
     print(f"{name}: {'PASS' if ok else 'FAIL'} ({details})")
 
 
-def check_tomtom_route(*, long_route: bool = False) -> tuple[bool, str]:
+def check_tomtom_route(*, long_route: bool = False, alternatives: int = 2) -> tuple[bool, str]:
     key = _env("TOMTOM_API_KEY")
     if not key:
         return False, "TOMTOM_API_KEY is missing"
@@ -47,7 +47,7 @@ def check_tomtom_route(*, long_route: bool = False) -> tuple[bool, str]:
     path = f"{origin[0]:.5f},{origin[1]:.5f}:{destination[0]:.5f},{destination[1]:.5f}"
     params = [
         ("key", key),
-        ("maxAlternatives", 2),
+        ("maxAlternatives", alternatives),
         ("travelMode", "truck"),
         ("vehicleCommercial", "true"),
         ("vehicleWeight", round((42_000 + 35_000) * 0.45359237)),
@@ -60,11 +60,17 @@ def check_tomtom_route(*, long_route: bool = False) -> tuple[bool, str]:
     ]
     started = time.monotonic()
     try:
+        # Streaming separates TomTom's own computing (until the first byte)
+        # from the download of the geometry.
         response = requests.get(
             f"{TOMTOM}/routing/1/calculateRoute/{path}/json",
             timeout=30,
             params=params,
+            stream=True,
         )
+        first_byte = time.monotonic() - started
+        content = response.content
+        wire_kb = response.raw.tell() / 1024
         body = response.json()
     except (requests.RequestException, ValueError):
         # Here and in every check below, a failed request is reported without
@@ -73,8 +79,14 @@ def check_tomtom_route(*, long_route: bool = False) -> tuple[bool, str]:
         return long_route, f"status=error, seconds={time.monotonic() - started:.1f}"
     elapsed = time.monotonic() - started
     routes = body.get("routes", []) if isinstance(body, dict) else []
-    if long_route:
-        return True, f"status={response.status_code}, routes={len(routes)}, seconds={elapsed:.1f}"
+    transfer = (
+        f"first_byte={first_byte:.1f}, download_kb={wire_kb:.0f}, json_kb={len(content) / 1024:.0f}"
+    )
+    if long_route or alternatives != 2:
+        return True, (
+            f"status={response.status_code}, routes={len(routes)}, {transfer}, "
+            f"seconds={elapsed:.1f}"
+        )
     if response.status_code != 200 or not routes:
         return False, f"status={response.status_code}, routes={len(routes)}, seconds={elapsed:.1f}"
     first = routes[0] if isinstance(routes[0], dict) else {}
@@ -82,7 +94,10 @@ def check_tomtom_route(*, long_route: bool = False) -> tuple[bool, str]:
     progress = len(first.get("progress") or [])
     duration = first.get("summary", {}).get("travelTimeInSeconds")
     ok = bool(points and duration is not None)
-    return ok, f"routes={len(routes)}, points={points}, progress={progress}, seconds={elapsed:.1f}"
+    return ok, (
+        f"routes={len(routes)}, points={points}, progress={progress}, {transfer}, "
+        f"seconds={elapsed:.1f}"
+    )
 
 
 def check_photon() -> tuple[bool, str]:
@@ -293,7 +308,19 @@ def run_all() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--relay", action="store_true", help="run only the Cloudflare relay check")
+    parser.add_argument(
+        "--route-timing",
+        action="store_true",
+        help="time TomTom alone: both trips, with two alternatives and with none",
+    )
     args = parser.parse_args()
+    if args.route_timing:
+        for long_route in (False, True):
+            for alternatives in (2, 0):
+                ok, details = check_tomtom_route(long_route=long_route, alternatives=alternatives)
+                name = f"tomtom_route{'_long' if long_route else ''}_alternatives_{alternatives}"
+                _summary(name, ok, details)
+        return 0
     if args.relay:
         ok, details = check_relay()
         _summary("relay", ok, details)

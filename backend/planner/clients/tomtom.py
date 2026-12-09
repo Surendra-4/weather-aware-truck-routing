@@ -62,15 +62,15 @@ def gross_weight_kg(load_lb: float) -> int:
 
 
 def _progress_knots(
-    item: dict[str, Any], points: list[tuple[float, float]], length_m: float, duration_s: float
+    item: dict[str, Any], cumulative: list[float], length_m: float, duration_s: float
 ) -> tuple[tuple[float, float], ...]:
     """Turn TomTom's ``progress`` list into (metres, seconds) knots.
 
-    The result always starts at (0, 0) and ends at (length, duration). An entry
+    ``cumulative`` is the geometry's own measured distance at each point. The
+    result always starts at (0, 0) and ends at (length, duration). An entry
     without a distance takes it from the geometry, scaled to the route's length.
     Knots are sorted by distance and any whose time runs backwards is dropped.
     """
-    cumulative = cumulative_distances(points)
     # The geometry measures a little shorter or longer than the length TomTom
     # reports. Distances read off it are scaled so that its end is the route's end.
     scale = length_m / cumulative[-1] if cumulative[-1] else 1.0
@@ -112,12 +112,14 @@ def _parse_route(item: dict[str, Any]) -> RawRoute | None:
     duration_s = float(summary.get("travelTimeInSeconds") or 0)
     if len(points) < 2 or length_m <= 0:
         return None
+    cumulative = cumulative_distances(points)
     return RawRoute(
         points=tuple(points),
         length_m=length_m,
         duration_s=duration_s,
         traffic_delay_s=float(summary.get("trafficDelayInSeconds") or 0),
-        progress=_progress_knots(item, points, length_m, duration_s),
+        progress=_progress_knots(item, cumulative, length_m, duration_s),
+        cumulative=tuple(cumulative),
     )
 
 
@@ -198,13 +200,12 @@ def is_duplicate(first: RawRoute, second: RawRoute) -> bool:
     Positions are compared at 5%, 10%, ... 95% of each route's own length.
     """
     limit_m = miles_to_meters(DUPLICATE_WITHIN_MI)
-    lines = [(route.points, cumulative_distances(route.points)) for route in (first, second)]
     close = 0
     for step in range(1, DUPLICATE_SAMPLES + 1):
         share = step / (DUPLICATE_SAMPLES + 1)
         a, b = (
-            position_at_distance(points, cumulative, cumulative[-1] * share)
-            for points, cumulative in lines
+            position_at_distance(route.points, route.cumulative, route.cumulative[-1] * share)
+            for route in (first, second)
         )
         close += haversine_m(a, b) <= limit_m
     return close >= DUPLICATE_MATCHES

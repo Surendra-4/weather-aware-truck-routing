@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import IntEnum
 
 from ..errors import PlannerError
-from .geo import Point
+from .geo import Point, cumulative_distances
 
 
 class RiskLevel(IntEnum):
@@ -60,7 +60,10 @@ class RawRoute:
     """Provider route geometry and timing data before weather is applied.
 
     ``progress`` holds (metres, seconds) knots along the route, from (0, 0) to
-    (length, duration).
+    (length, duration). ``cumulative`` is the distance in metres from the first
+    point to each point, measured along the line. Measuring it is the slowest
+    step for a long route, so it is done once: by whoever builds the route, or
+    here when they have not.
     """
 
     points: tuple[tuple[float, float], ...]
@@ -68,6 +71,11 @@ class RawRoute:
     duration_s: float
     traffic_delay_s: float
     progress: tuple[tuple[float, float], ...]
+    cumulative: tuple[float, ...] = field(default=(), repr=False)
+
+    def __post_init__(self) -> None:
+        if not self.cumulative:
+            object.__setattr__(self, "cumulative", tuple(cumulative_distances(self.points)))
 
 
 @dataclass(frozen=True)

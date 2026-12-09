@@ -105,6 +105,27 @@ def test_cumulative_distance_of_a_single_point_is_zero():
     assert cumulative_distances([(41.0, -87.0)]) == [0.0]
 
 
+def test_cumulative_distance_of_no_points_is_zero():
+    assert cumulative_distances([]) == [0.0]
+
+
+def test_cumulative_distances_are_exactly_the_haversine_of_each_leg_added_up():
+    rng = random.Random(7)
+    points = [(41.0, -87.0)]
+    for _ in range(2_000):
+        lat, lon = points[-1]
+        points.append((lat + rng.uniform(-0.01, 0.01), lon - rng.uniform(0.0, 0.02)))
+    # A repeated point, as providers sometimes send.
+    points.append(points[-1])
+
+    expected = [0.0]
+    for previous, point in zip(points, points[1:], strict=False):
+        expected.append(expected[-1] + haversine_m(previous, point))
+
+    # Not approximately: the quicker loop must not move a checkpoint by a hair.
+    assert cumulative_distances(points) == expected
+
+
 # ---- position at a distance ----
 
 
