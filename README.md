@@ -10,6 +10,7 @@ Enter two places in North America, for example Chicago and Denver, and press "Pl
 
 ![Three truck routes from Chicago to Denver coloured by risk level, with the forecast heatmap underneath](docs/screenshots/02-results.png)
 
+- **The map** shows the land in its natural colours, softly: green plains, tan high country, mountain relief, blue water.
 - **Routes** are coloured by risk level along their length. The selected route is drawn wider, with its checkpoints and their ETAs. Click a route, its badge or its strip to select it.
 - **Route strips** in the panel put the three routes on one mile scale, in travel order, so you can see where each route's bad stretch falls. Move the pointer along the selected strip to read a checkpoint; click to open it on the map.
 - **Checkpoints** show their raw wind, gust, rain and snow values beside the level they produce. Click one on the map or in the table. If a load rule raised the level, it says which.
@@ -222,6 +223,7 @@ The script generates the relay key and the Django secret on first use, sets the 
 - Routing and place search by [TomTom](https://developer.tomtom.com/).
 - Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Basemap by [OpenFreeMap](https://openfreemap.org/), with [OpenMapTiles](https://openmaptiles.org/) and © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+- The land's colours and relief are [Natural Earth](https://www.naturalearthdata.com/) shaded relief, which is in the public domain, served by OpenFreeMap.
 - City names from [GeoNames](https://www.geonames.org/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Place search also by [Photon](https://photon.komoot.io/).
 - The typeface is [Encode Sans](https://github.com/thundernixon/Encode-Sans), under the SIL Open Font License.

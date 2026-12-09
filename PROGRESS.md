@@ -37,6 +37,7 @@
 - The plan as a stream, and routes found ahead of it — 60d8d24, 80ffa31, 193d854
 - Encode Sans served by the site; hashed assets cached — 9d0eaf5
 - Place search: a city list in the page, TomTom first on the server — 6d206ac, 910ca41
+- The land in its natural colours under the map (owner's request, 2026-12-09) — 1af348c
 
 ## Deviations from the plan
 - **D7, sampling interval.** The plan steps the interval up when the longest route needs more than 120 intervals. That refused 10-mile sampling for Chicago to Denver, the plan's own example, because TomTom's third option is a 1,340-mile detour. The interval now steps up when all routes together need more than 360 intervals (`MAX_INTERVALS_PER_PLAN`). A plan still uses at most 363 checkpoints. The notice reads "This trip's route options total N miles, …". PLAN.md was not edited. **The owner confirmed this on 2026-12-09**; it is listed in AGENTS.md as a decision.
@@ -110,6 +111,15 @@ Asked for by the owner: "the locations don't show up fast or doesn't show releva
 **What it costs.** Typing a city of 15,000 people or more costs nothing. Every other search is one TomTom request from the 2,500 a day that routing also uses; an address typed slowly can use three or four. If TomTom refuses, Photon answers, slowly.
 
 **Not covered.** Named sites that are neither a town nor an address (a port, a warehouse by name) are not searched: the field says "City or address". Towns under 15,000 people are found by the server, not the list, so they appear after a pause.
+
+## The map's ground (2026-12-09)
+Asked for by the owner: "can you make map look like earth? even softly".
+
+- The base map (OpenFreeMap's Positron style) was grey. Its style already declares Natural Earth's shaded relief as a source and draws nothing with it. `MapController` now adds one raster layer from that source directly above the background, recolours the base map's water a soft blue and lets its grey land fills through at 20 to 25%. No new provider, no key, and nothing when the fallback or the test style is in use.
+- Three strengths were built and shown to the owner beside the grey map, on one Chicago to Denver plan. The owner chose the fullest: 85% up to zoom 6, fading to 45% by zoom 11 because the picture has no detail past zoom 6.
+- **What it costs.** The pale green of a calm forecast in the heatmap is harder to tell from green country than it was from grey. The owner was told before choosing. Routes keep their ink casing and labels their paper halo.
+- **Checks.** Forecast playback with the layer in place, 12 s on a real GPU at 1440×900 and 390×844: 721 frames each, mean 16.7 ms, worst 16.8 ms, none over 33 ms, no long tasks. 202 unit tests and 51 mocked browser tests pass. `npm run e2e:live` passes on the hosted site and now also checks that the land is drawn; `npm run e2e:docs` retook the seven screenshots.
+- A preview page with four more colourful looks for the whole interface (Cab Door, Cab Stripes, Night Run, Strip Map in colour) was shown the same day. The owner has not chosen one; the interface is unchanged.
 
 ## Blocked
 - Nothing. (For about an hour from 03:00 UTC on 2026-12-09 this machine could not connect to TomTom, Open-Meteo, Photon, Vercel or GitHub, while Cloudflare-hosted services answered. The earlier ~18 s stalls to Vercel were the same network.)
