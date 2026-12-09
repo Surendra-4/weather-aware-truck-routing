@@ -57,8 +57,8 @@
 - **Hosted site.**
   - Chicago to Denver: 7 to 11 s (target for the long trip was 30 s). New York to Los Angeles: 31.7 s, 92 KB gzipped (target 30 s, missed; S4 in `REVIEW.md` is the fix). Heatmap: 0.4 to 0.9 s.
   - `npm run e2e:live` passed 2 of 4 runs before the heatmap retry was added. Both failures were the heatmap request timing out at the network level; the page showed "Heatmap unavailable" with Retry, as designed. From this network about 0.5% of requests to the `vercel.app` edge stall for about 18 s, including requests for a static file, on both the site and the API address. The Cloudflare relay and vercel.com showed none in 300 requests each. The heatmap retry was added for this.
-  - Measuring that took about 2,000 requests in a few minutes, after which Vercel showed its security checkpoint to this machine on the site address. The last frontend deploy (with the heatmap retry) could not be checked from here until that lifts.
-- **CI.** Green on the last pushed commit before this work. To be confirmed after the push.
+  - Measuring that took about 2,000 requests in a few minutes, after which Vercel showed its security checkpoint to this machine on the site address for about 15 minutes. Do not repeat that. Once it lifted, `npm run e2e:live` passed against the final deployment, which carries the heatmap retry.
+- **CI.** Green on GitHub for commit e09101c: Ruff, 15 backend tests, lint, type-check, 28 unit tests, build and 19 browser tests.
 
 ## Requirement audit
 | ID | Status | Evidence |
