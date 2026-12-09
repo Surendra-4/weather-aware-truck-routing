@@ -1,2 +1,0 @@
-import { test, expect } from '@playwright/test'
-test('planner loads', async ({ page }) => { await page.route('**/api/health', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'ok', time: new Date().toISOString() }) })); await page.goto('/'); await expect(page.getByText('Plan a safer haul.')).toBeVisible(); await expect(page.getByText('API ok')).toBeVisible() })

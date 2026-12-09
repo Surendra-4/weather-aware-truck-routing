@@ -85,10 +85,13 @@ def build_segments(
         else:
             runs.append((level, start, end))
 
+    # A simplified point that sits on a boundary (within rounding) is not
+    # "inside": the exact boundary position is already added on each side.
+    edge = 1e-6
     segments = []
     for level, start, end in runs:
-        first = bisect_right(kept_miles, start)
-        last = bisect_left(kept_miles, end)
+        first = bisect_right(kept_miles, start + edge)
+        last = bisect_left(kept_miles, end - edge)
         inside = [(points[i][1], points[i][0]) for i in kept[first:last]]
         segments.append(Segment(level, start, end, (at_mile(start), *inside, at_mile(end))))
     return tuple(segments)
