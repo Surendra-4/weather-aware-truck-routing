@@ -40,7 +40,8 @@ import {
   badgeKeepouts,
   placePin,
   previewCollection,
-  previewLayer,
+  previewLayerIds,
+  previewLayers,
   routeBadge,
   routeCollection,
   routeLayerIds,
@@ -335,7 +336,7 @@ export class MapController {
   debugState(): MapDebugState {
     const ours = new Set<string>([
       HEAT_LAYER,
-      PREVIEW_ROUTES,
+      ...previewLayerIds,
       ...routeLayerIds,
       ...checkpointLayerIds,
       ...ETA_LABELS.map((labels) => labels.id),
@@ -488,7 +489,7 @@ export class MapController {
     map.addSource(PLACES_SOURCE, { type: 'geojson', data: placeCollection(null) })
     map.addSource(BADGE_KEEPOUTS, { type: 'geojson', data: badgeKeepouts([], false) })
 
-    map.addLayer(previewLayer)
+    for (const layer of previewLayers) map.addLayer(layer)
     for (const layer of routeLayers(this.selected)) map.addLayer(layer)
     for (const layer of checkpointLayers(this.selected)) map.addLayer(layer)
     if (font) {
@@ -496,7 +497,7 @@ export class MapController {
       map.addLayer(placeLabelLayer(this.selected, font))
       map.addLayer(badgeKeepoutLayer(font))
     }
-    map.addLayer(heatmapLayer(this.cellSizeM), firstSymbolLayer ?? PREVIEW_ROUTES)
+    map.addLayer(heatmapLayer(this.cellSizeM), firstSymbolLayer ?? previewLayerIds[0])
     map.setLayoutProperty(HEAT_LAYER, 'visibility', this.heatVisible ? 'visible' : 'none')
   }
 

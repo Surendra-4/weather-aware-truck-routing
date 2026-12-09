@@ -10,6 +10,11 @@ const MAX_AUTO_RETRY_WAIT_S = 60
 const PLAN_TIMEOUT_MS = 90_000
 /** How long the form must rest before its trip's routes are asked for ahead of the plan. */
 export const PREPARE_DELAY_MS = 800
+/**
+ * The longest a plan waits for routes that are already being found. Past it
+ * the plan is asked for anyway, and the server finds the routes for it.
+ */
+export const PREPARE_WAIT_MS = 20_000
 
 interface PlanState {
   status: PlanStatus
@@ -23,6 +28,8 @@ interface PlanState {
   startedAt: number
   /** The routes of the plan in the making, once the routing service has found them. */
   found: RoutesFound | null
+  /** When they were found, in milliseconds since the epoch. */
+  foundAt: number
 }
 
 const idle: PlanState = {
@@ -33,6 +40,7 @@ const idle: PlanState = {
   request: null,
   startedAt: 0,
   found: null,
+  foundAt: 0,
 }
 
 /**
@@ -91,10 +99,14 @@ export function useTripPlan() {
       controller.abort()
     }, PLAN_TIMEOUT_MS)
     try {
-      // Routes already being found are waited for, not asked for a second time.
-      if (ahead) await ahead
+      // Routes already being found are waited for, not asked for a second
+      // time. The wait has a limit, so a request that hangs cannot hold the plan up.
+      if (ahead) {
+        await Promise.race([ahead, new Promise((resolve) => setTimeout(resolve, PREPARE_WAIT_MS))])
+      }
       const plan = await planTrip(request, controller.signal, (found) => {
-        if (inFlight.current === controller) setState((current) => ({ ...current, found }))
+        if (inFlight.current !== controller) return
+        setState((current) => ({ ...current, found, foundAt: Date.now() }))
       })
       if (inFlight.current === controller) setState({ ...idle, status: 'ready', plan })
     } catch (failure) {

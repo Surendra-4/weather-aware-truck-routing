@@ -19,7 +19,8 @@ import type { MapController } from './map/MapController'
 import { MapView } from './map/MapView'
 
 function App() {
-  const { status, plan, error, retryIn, startedAt, found, submit, retry, prepare } = useTripPlan()
+  const { status, plan, error, retryIn, startedAt, found, foundAt, submit, retry, prepare } =
+    useTripPlan()
   const { data: heatmap, error: heatmapError, retry: retryHeatmap } = useHeatmap(plan)
   const [controller, setController] = useState<MapController | null>(null)
   // The route the driver picked, remembered with the plan it belongs to. A new
@@ -146,12 +147,13 @@ function App() {
             onPlaces={showPlaces}
             onDraft={prepare}
           />
-          {waiting && (
-            <div className="plan-wait" ref={outcome}>
-              <PlanProgress startedAt={startedAt} found={found} />
-              {found && <PendingRoutes routes={found.routes} />}
-            </div>
-          )}
+          <div
+            className={`plan-wait${waiting ? ' waiting' : ''}${found ? ' found' : ''}`}
+            ref={plan ? undefined : outcome}
+          >
+            <PlanProgress waiting={waiting} startedAt={startedAt} found={found} foundAt={foundAt} />
+            {found && <PendingRoutes routes={found.routes} />}
+          </div>
           {status === 'error' && error && (
             <PlanError error={error} retryIn={retryIn} onRetry={retry} />
           )}

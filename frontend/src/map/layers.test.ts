@@ -13,8 +13,9 @@ import {
   badgeCheckpoint,
   badgeKeepouts,
   previewCollection,
-  previewLayer,
+  previewLayers,
   routeCollection,
+  routeLayers,
   selectedFilter,
   unselectedFilter,
 } from './routeLayers'
@@ -39,8 +40,15 @@ describe('routes found, before their weather is known', () => {
     expect(collection.features.every((feature) => !('level' in feature.properties!))).toBe(true)
   })
 
-  it('draws them in ink, as the casing of a route line with nothing inside', () => {
-    expect(previewLayer).toMatchObject({ type: 'line', paint: { 'line-color': '#111111' } })
+  it('draws them as a route line with no colour in it yet: ink casing, paper inside', () => {
+    const [casing, core] = previewLayers
+    const drawn = routeLayers(null)
+    const unselected = (id: string) => drawn.find((layer) => layer.id === id)!
+    expect(casing.paint).toEqual(unselected('routes-unselected-casing').paint)
+    expect(core.paint).toEqual({
+      ...unselected('routes-unselected').paint,
+      'line-color': '#ffffff',
+    })
   })
 
   it('follows the roads the plan will colour', () => {

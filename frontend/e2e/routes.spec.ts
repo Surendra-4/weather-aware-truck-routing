@@ -21,6 +21,7 @@ test('a plan draws every segment and checkpoint, with the recommended route sele
   // Bottom to top: the heatmap, then lines, then checkpoints.
   expect(state.layers).toEqual([
     'heatmap',
+    'routes-preview-casing',
     'routes-preview',
     'routes-hit',
     'routes-unselected-casing',

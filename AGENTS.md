@@ -64,6 +64,8 @@
 - Free services only, no credit card.
 - Production weather calls go through the Cloudflare Worker relay.
 - The GitHub repository is public.
+- The sampling interval steps up when all the routes of a plan together need more than 360 intervals (`MAX_INTERVALS_PER_PLAN`). `PLAN.md` says 120 for the longest route; the user confirmed the change on 2026-12-09 (deviation D7 in `PROGRESS.md`).
+- Encode Sans is served by the site itself, from `frontend/src/assets/fonts/`, not from Google Fonts.
 
 **Code rules**
 - All risk, scoring and recommendation logic lives in `backend/planner/domain/` as pure functions with no Django or HTTP imports. Do not copy thresholds into the frontend.
@@ -73,6 +75,7 @@
 - Map updates go through `frontend/src/map/MapController.ts`, never through React state.
 - Services take the current time and the provider functions as parameters, so tests pass fakes and a fixed time.
 - User-facing error text is written once, in Django (`PLAN.md` §8). The frontend shows `error.message`.
+- A plan is two steps, `find_routes` and `finish_plan` in `backend/planner/services/plan_trip.py`. The page asks for it as a stream (`Accept: application/x-ndjson`) and shows the routes between the two; anything else gets the one JSON document of `PLAN.md` §8.
 - Do not add a `pyproject.toml` under `backend/`.
 
 **Third-party APIs**
