@@ -3,11 +3,13 @@ import type { ExpressionSpecification, FilterSpecification, LayerSpecification }
 import type { Checkpoint, RiskLevel, RoutePlan, RoutePreview } from '../api/types'
 import { formatDuration, formatMiles } from '../lib/format'
 import { riskLabels } from '../lib/risk'
-import { INK, levelColor } from './colors'
+import { INK, PAPER, levelColor } from './colors'
 
 export const ROUTES_SOURCE = 'routes'
-/** Source and layer for routes that have been found but not yet weighed against the weather. */
+/** Source for routes that have been found but not yet weighed against the weather. */
 export const PREVIEW_ROUTES = 'routes-preview'
+/** Their two layers, bottom to top. */
+export const previewLayerIds = ['routes-preview-casing', 'routes-preview'] as const
 /** Source and layer that hold each badge's place among the map's labels. */
 export const BADGE_KEEPOUTS = 'badge-keepouts'
 
@@ -72,16 +74,26 @@ export function byZoom(far: number, near: number): ExpressionSpecification {
 }
 
 /**
- * Routes whose weather is not known yet: the ink casing of a route line with
- * no colour in it. The plan draws its own lines over the same roads.
+ * Routes whose weather is not known yet: a route line's ink casing with paper
+ * where its colour will be, at the widths of a route that is not selected. The
+ * plan draws over the same roads and pours the colour in.
  */
-export const previewLayer: LayerSpecification = {
-  id: PREVIEW_ROUTES,
-  type: 'line',
-  source: PREVIEW_ROUTES,
-  layout: roundLine,
-  paint: { 'line-color': INK, 'line-width': byZoom(2, 3) },
-}
+export const previewLayers: LayerSpecification[] = [
+  {
+    id: 'routes-preview-casing',
+    type: 'line',
+    source: PREVIEW_ROUTES,
+    layout: roundLine,
+    paint: { 'line-color': INK, 'line-width': byZoom(3.5, 5) },
+  },
+  {
+    id: 'routes-preview',
+    type: 'line',
+    source: PREVIEW_ROUTES,
+    layout: roundLine,
+    paint: { 'line-color': PAPER, 'line-width': byZoom(2, 3) },
+  },
+]
 
 /**
  * Route layers, bottom to top. Every route is a level-coloured line inside an

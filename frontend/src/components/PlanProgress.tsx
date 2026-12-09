@@ -2,24 +2,35 @@ import { useEffect, useState } from 'react'
 import type { RoutePreview, RoutesFound } from '../api/types'
 import { formatMileNumber } from '../lib/format'
 
-/** A wait this long is past what finding routes usually takes, and the page says so. */
-const SLOW_AFTER_S = 12
+/**
+ * What the routing service usually takes to find three truck routes, in
+ * seconds, as measured on the hosted site (PROGRESS.md, "The wait for a plan").
+ */
+const USUAL_ROUTES_S = [3, 6] as const
+/** A step that has taken this many seconds is past its usual time, and the page says so. */
+const SLOW_ROUTES_AFTER_S = 12
+const SLOW_FORECAST_AFTER_S = 8
 
 interface PlanProgressProps {
+  /** True while a plan is being fetched. Until then this takes no room. */
+  waiting: boolean
   /** When the wait began, in milliseconds since the epoch. */
   startedAt: number
   /** The routes, once the routing service has found them. */
   found: RoutesFound | null
+  /** When they were found, in milliseconds since the epoch. */
+  foundAt: number
 }
 
-/** Whole seconds since a moment, counted up once a second. */
-function useSecondsSince(startedAt: number): number {
-  const [now, setNow] = useState(startedAt)
+/** The time, read again once a second while something is being waited for. */
+function useClock(running: boolean, since: number): number {
+  const [now, setNow] = useState(since)
   useEffect(() => {
+    if (!running) return
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [])
-  return Math.max(0, Math.floor((now - startedAt) / 1000))
+  }, [running, since])
+  return now
 }
 
 /** "3 routes found, 1,007 to 1,340 mi." */
@@ -39,33 +50,47 @@ function routesFound(routes: RoutePreview[]): string {
  * server says so, and the seconds are the seconds that have passed. Nothing
  * here is an estimate of how far along the wait is.
  */
-export function PlanProgress({ startedAt, found }: PlanProgressProps) {
-  const seconds = useSecondsSince(startedAt)
+export function PlanProgress({ waiting, startedAt, found, foundAt }: PlanProgressProps) {
+  const now = useClock(waiting, startedAt)
+  const secondsSince = (moment: number) => Math.max(0, Math.floor((now - moment) / 1000))
+
+  let status = 'Finding truck routes'
+  let detail = `Step 1 of 2. Routes usually take ${USUAL_ROUTES_S[0]} to ${USUAL_ROUTES_S[1]} seconds.`
+  if (found) {
+    status = `Reading the forecast at ${found.checkpoints} checkpoints`
+    detail =
+      secondsSince(foundAt) >= SLOW_FORECAST_AFTER_S
+        ? 'Step 2 of 2. Slower than usual: the weather service has not answered yet.'
+        : `Step 2 of 2. ${routesFound(found.routes)}`
+  } else if (secondsSince(startedAt) >= SLOW_ROUTES_AFTER_S) {
+    detail = 'Step 1 of 2. Slower than usual: the routing service has not answered yet.'
+  }
+
   return (
-    <section className="plan-progress" aria-label="Planning the trip">
-      {/* One stretch for each step. The first is longer because it takes longer. */}
-      <div className="plan-steps" aria-hidden="true">
-        <i className={found ? 'done' : 'active'} />
-        <i className={found ? 'active' : undefined} />
+    <div className="plan-progress">
+      {waiting && (
+        <>
+          {/* One stretch for each step. The first is longer because it takes longer. */}
+          <div className="plan-steps" aria-hidden="true">
+            <i className={found ? 'done' : 'active'} />
+            <i className={found ? 'active' : undefined} />
+          </div>
+          {/* Not read out: a count that changes every second is noise to a screen reader. */}
+          <span className="plan-elapsed" aria-hidden="true">
+            {secondsSince(startedAt)} s
+          </span>
+        </>
+      )}
+      {/* On the page before it has anything to say: a screen reader announces
+          what is put into a status region, not a region that arrives full. */}
+      <div className="plan-says" role="status">
+        {waiting && (
+          <>
+            <p className="plan-status">{status}</p>
+            <p className="plan-detail">{detail}</p>
+          </>
+        )}
       </div>
-      <div className="plan-progress-head">
-        <p className="plan-status" role="status">
-          {found
-            ? `Reading the forecast at ${found.checkpoints} checkpoints`
-            : 'Finding truck routes'}
-        </p>
-        {/* Not read out: a count that changes every second is noise to a screen reader. */}
-        <span className="plan-elapsed" aria-hidden="true">
-          {seconds} s
-        </span>
-      </div>
-      <p className="plan-detail">
-        {found
-          ? `Step 2 of 2. ${routesFound(found.routes)}`
-          : seconds >= SLOW_AFTER_S
-            ? 'Step 1 of 2. Slower than usual: the routing service has not answered yet.'
-            : 'Step 1 of 2. This usually takes 4 to 8 seconds.'}
-      </p>
-    </section>
+    </div>
   )
 }

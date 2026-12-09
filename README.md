@@ -6,7 +6,7 @@ A web app that helps a truck driver choose the safest route. The driver enters a
 
 **https://truck-weather-routing-two.vercel.app**
 
-Enter two places in North America, for example Chicago and Denver, and press "Plan trip". A plan for that trip takes about 6 seconds, nearly all of it TomTom computing three truck routes.
+Enter two places in North America, for example Chicago and Denver, and press "Plan trip". TomTom needs 3 to 5 seconds to find three truck routes, and that is most of the work. The page asks for them as soon as both places are chosen, so the plan usually arrives about a second after the button is pressed, and in 3 to 6 seconds when it is pressed at once.
 
 ![Three truck routes from Chicago to Denver coloured by risk level, with the forecast heatmap underneath](docs/screenshots/02-results.png)
 
@@ -14,6 +14,7 @@ Enter two places in North America, for example Chicago and Denver, and press "Pl
 - **Route strips** in the panel put the three routes on one mile scale, in travel order, so you can see where each route's bad stretch falls. Move the pointer along the selected strip to read a checkpoint; click to open it on the map.
 - **Checkpoints** show their raw wind, gust, rain and snow values beside the level they produce. Click one on the map or in the table. If a load rule raised the level, it says which.
 - **The forecast slider** moves the heatmap from the departure hour to 48 hours later. "Play forecast" animates it.
+- **While a plan is made** the page shows what is really happening: the step in hand and the seconds that have passed, the two places pinned on the map, then the routes in ink as soon as they are found, then their weather colours.
 - **On a phone** the panel becomes a sheet under the map that folds away.
 
 [`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) has a guided tour with screenshots, a tour of the code and a three-minute demo script. [`DESIGN.md`](DESIGN.md) records the interface's design system: paper, ink, one typeface, and the five risk levels as the only colours. [`PRODUCT.md`](PRODUCT.md) says who the app is for.
@@ -36,6 +37,7 @@ Django REST API (stateless, no database)
 ```
 
 - **Two requests per trip.** `POST /api/plan` returns the routes, checkpoints, risk and recommendation. `POST /api/heatmap` then returns the heatmap, so the routes are on screen sooner.
+- **The wait is shortened and shown.** Once both places are chosen the page calls `POST /api/plan/prepare`, which puts the trip's routes in the server's cache. The plan is then sent as a stream of two lines, the routes first, so the page can draw them while their weather is being read.
 - **All risk and recommendation logic is in `backend/planner/domain/`**, as pure functions with no Django or HTTP imports. The frontend holds no thresholds; it shows what the API returns.
 - **The map is driven by one object**, `frontend/src/map/MapController.ts`. React hands it data; moving the slider never re-renders the page.
 - **The weather relay** exists because Open-Meteo's free limit is shared by everything on a host's IP address. A Cloudflare Worker gets a limit of its own.
@@ -89,7 +91,8 @@ If every route has No Travel miles, the app says travel is not advised and names
 - The heatmap grid has at most 150 cells, so a long trip gets large cells (about 100 km for Chicago to Denver). More cells would use up the free weather quota about twice as fast. The heatmap shows a continuous 0–1 severity built from the same thresholds, so ordinary weather is visible too. Hour 0 is the departure time rounded down to the hour.
 - Place search is limited to North America, and all units are miles, mph, lb and inches.
 - Routes that cross the 180° meridian are not handled.
-- Caches are in memory and are lost when a serverless instance restarts. They only save time.
+- Caches are in memory and are lost when a serverless instance restarts. They only save time. Finding routes ahead of the plan relies on the route cache, so a plan that lands on another instance simply takes the full time.
+- Finding routes ahead costs one extra TomTom request whenever the places, the load or the departure hour change after both places were chosen. TomTom's free tier allows 2,500 requests a day.
 - TomTom, Open-Meteo, Photon, OpenFreeMap, Vercel Hobby and Cloudflare Workers are free tiers with their own limits. Open-Meteo allows 600 weather points a minute and 10,000 a day, and one trip uses 150 to 513 of them. When that limit is reached the app says the weather service is busy, counts down and tries again by itself.
 
 ## API
@@ -101,6 +104,7 @@ JSON, snake_case, UTC timestamps ending in `Z`.
 | `GET /api/health` | `{"status": "ok", "time": "…"}` |
 | `GET /api/geocode/suggest?q=chic` | Up to six place suggestions for 3 to 120 characters. Photon first, TomTom if Photon cannot answer. |
 | `POST /api/plan` | Routes, checkpoints, risk, recommendation and the heatmap grid for one trip. |
+| `POST /api/plan/prepare` | Takes the same body and answers `204`. It finds the trip's routes ahead of the plan and keeps them for 10 minutes. |
 | `POST /api/heatmap` | 49 hourly severity values for each grid point of a plan. |
 
 `POST /api/plan` takes:
@@ -116,6 +120,8 @@ JSON, snake_case, UTC timestamps ending in `Z`.
 ```
 
 and returns `trip`, `sampling`, `routes`, `recommendation`, `heatmap` and `warnings`. Each route has `segments` (coloured line pieces), `checkpoints` (position, ETA, raw weather, level, load rule) and a `summary` (miles by level, average risk, worst level). A `Server-Timing` header says how long routing, weather and computing took.
+
+A client that sends `Accept: application/x-ndjson` gets the plan as two lines of JSON instead. The first, `{"event": "routes", …}`, is sent as soon as the routes are found and holds each route's line, distance and drive time. The second is `{"event": "plan", "plan": {…}}`, or `{"event": "error", "error": {…}}` if the weather could not be read.
 
 `POST /api/heatmap` takes the `start`, `hours` and `points` from the plan's `heatmap` block plus `load_lb`.
 

@@ -70,6 +70,8 @@ it('shows the trip form beside the map before any plan', () => {
   expect(screen.getByLabelText('How to read a route')).toHaveTextContent('No Travel')
   // The forecast slider belongs to a plan.
   expect(screen.queryByLabelText('Forecast hour')).not.toBeInTheDocument()
+  // The place where the wait is announced is there already, with nothing to say.
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
 })
 
 it('shows the wait as its first step, with the guide still there to read', async () => {
@@ -101,7 +103,7 @@ it('puts the results where the wait was', async () => {
 
   await wait.planReady()
 
-  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
   expect(screen.queryByRole('group', { name: 'Routes found' })).not.toBeInTheDocument()
   expect(screen.getByLabelText('Recommendation')).toBeInTheDocument()
   expect(screen.getByRole('group', { name: 'Route options' })).toBeInTheDocument()

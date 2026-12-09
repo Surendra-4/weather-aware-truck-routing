@@ -88,7 +88,8 @@ test('the wait shows its two steps: routes in ink as soon as they are found, the
   await page.getByRole('button', { name: 'Plan trip' }).click()
 
   // Step 1: nothing is known yet but the two places.
-  await expect(page.getByRole('status')).toHaveText('Finding truck routes')
+  await expect(page.locator('.plan-status')).toHaveText('Finding truck routes')
+  await expect(page.getByRole('status')).toContainText('Step 1 of 2')
   await expect(page.locator('.plan-steps .active')).toHaveCount(1)
   await expect(page.locator('.plan-elapsed')).toHaveText(/^\d+ s$/)
   expect((await debugState(page)).previewFeatures).toBe(0)
@@ -96,9 +97,10 @@ test('the wait shows its two steps: routes in ink as soon as they are found, the
 
   // Step 2: the routes are on the map and in the panel, without their weather.
   await sendLine(page, 'Routes')
-  await expect(page.getByRole('status')).toHaveText(
+  await expect(page.locator('.plan-status')).toHaveText(
     `Reading the forecast at ${routesFixture.checkpoints} checkpoints`,
   )
+  await expect(page.getByRole('status')).toContainText('Step 2 of 2. 3 routes found')
   await expect(page.locator('.plan-steps .done')).toHaveCount(1)
   await expect(page.locator('.route-card.pending')).toHaveCount(3)
   await expect(page.locator('.route-card.pending').first()).toContainText('2 h 24 min · 120 mi')
@@ -107,11 +109,18 @@ test('the wait shows its two steps: routes in ink as soon as they are found, the
   const found = await debugState(page)
   expect(found.routeFeatures).toBe(0)
   expect(found.placePins).toEqual(['origin', 'destination'])
+  // The panel has brought the wait to its top, ready for the plan to take its place.
+  const topOf = (selector: string) =>
+    page.evaluate((query) => {
+      const panel = document.querySelector('.panel-content')!.getBoundingClientRect()
+      return Math.round(document.querySelector(query)!.getBoundingClientRect().top - panel.top)
+    }, selector)
+  await expect.poll(() => topOf('.plan-wait')).toBe(12)
 
   // The plan takes the place of the wait. The camera was set for it already.
   await sendLine(page, 'Plan')
   await expect(page.locator('button.route-card')).toHaveCount(3)
-  await expect(page.getByRole('status')).toHaveCount(0)
+  await expect(page.getByRole('status')).toBeEmpty()
   await expect(page.locator('.route-card.pending')).toHaveCount(0)
   await expect(mapView(page)).toHaveAttribute('data-route-count', '3')
   const planned = await debugState(page)
@@ -120,6 +129,8 @@ test('the wait shows its two steps: routes in ink as soon as they are found, the
   expect(planned.zoom).toBeCloseTo(found.zoom, 5)
   expect(planned.center[0]).toBeCloseTo(found.center[0], 5)
   expect(planned.center[1]).toBeCloseTo(found.center[1], 5)
+  // Nor did the panel move: the results are where the wait was.
+  expect(await topOf('.results')).toBe(12)
 })
 
 test('a failure after the routes were found takes them off the map again', async ({ page }) => {

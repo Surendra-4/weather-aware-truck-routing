@@ -4,7 +4,7 @@ import plan from '../../e2e/fixtures/plan.json'
 import routes from '../../e2e/fixtures/routes.json'
 import { NETWORK_MESSAGE, planTrip, prepareRoutes } from '../api/client'
 import { ApiError, type PlanRequest, type RoutesFound, type TripPlan } from '../api/types'
-import { PREPARE_DELAY_MS, useTripPlan } from './useTripPlan'
+import { PREPARE_DELAY_MS, PREPARE_WAIT_MS, useTripPlan } from './useTripPlan'
 
 vi.mock('../api/client', async (original) => ({
   ...(await original<typeof import('../api/client')>()),
@@ -275,6 +275,23 @@ it('waits for routes already being found before asking for the plan', async () =
   expect(mocked).not.toHaveBeenCalled()
 
   await act(async () => routesFound.resolve(null))
+  expect(mocked).toHaveBeenCalledTimes(1)
+  expect(result.current.status).toBe('ready')
+})
+
+it('stops waiting for routes that are being found when they take too long', async () => {
+  vi.useFakeTimers()
+  prepared.mockReturnValueOnce(new Promise(() => undefined))
+  mocked.mockResolvedValueOnce(fixture)
+  const { result } = renderHook(() => useTripPlan())
+
+  act(() => result.current.prepare(request))
+  await act(() => vi.advanceTimersByTimeAsync(PREPARE_DELAY_MS))
+  act(() => result.current.submit(request))
+  await act(() => vi.advanceTimersByTimeAsync(PREPARE_WAIT_MS - 1))
+  expect(mocked).not.toHaveBeenCalled()
+
+  await act(() => vi.advanceTimersByTimeAsync(1))
   expect(mocked).toHaveBeenCalledTimes(1)
   expect(result.current.status).toBe('ready')
 })

@@ -380,9 +380,19 @@
 /* ---- Plan state ---- */
 
 .plan-wait {
-  margin-top: 24px;
   /* Leaves a little air above it when the panel scrolls to it. */
   scroll-margin-top: 12px;
+}
+
+.plan-wait.waiting {
+  margin-top: 24px;
+}
+
+.plan-progress {
+  align-items: baseline;
+  column-gap: 12px;
+  display: grid;
+  grid-template-columns: 1fr auto;
 }
 
 /*
@@ -391,8 +401,10 @@
  */
 .plan-steps {
   display: grid;
-  gap: 3px;
+  gap: var(--rule);
+  grid-column: 1 / -1;
   grid-template-columns: 3fr 1fr;
+  margin-bottom: 12px;
 }
 
 .plan-steps i {
@@ -421,12 +433,9 @@
   }
 }
 
-.plan-progress-head {
-  align-items: baseline;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  padding-top: 12px;
+.plan-says {
+  grid-column: 1;
+  grid-row: 2;
 }
 
 .plan-status {
@@ -435,10 +444,22 @@
 }
 
 .plan-elapsed {
-  flex: none;
   font-size: 0.875rem;
   font-stretch: var(--condensed);
   font-weight: 500;
+  grid-column: 2;
+  grid-row: 2;
+}
+
+@media (min-width: 1024px) {
+  /*
+   * Once the routes are found the wait is given a panel's height, so the
+   * panel can bring it to the top there and then. The plan takes its place
+   * without the page moving again.
+   */
+  .plan-wait.found {
+    min-height: calc(100dvh - 12px);
+  }
 }
 
 .plan-detail {

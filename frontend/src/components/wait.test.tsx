@@ -15,11 +15,17 @@ describe('PlanProgress', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  const waitingFor = (found: RoutesFound | null = null, foundAt = 0) => (
+    <PlanProgress waiting startedAt={START} found={found} foundAt={foundAt} />
+  )
+
   it('names the first step and counts the seconds that have passed', async () => {
-    render(<PlanProgress startedAt={START} found={null} />)
+    render(waitingFor())
 
     expect(screen.getByRole('status')).toHaveTextContent('Finding truck routes')
-    expect(screen.getByText('Step 1 of 2. This usually takes 4 to 8 seconds.')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Step 1 of 2. Routes usually take 3 to 6 seconds.',
+    )
     expect(screen.getByText('0 s')).toBeInTheDocument()
 
     await act(() => vi.advanceTimersByTimeAsync(3_000))
@@ -27,34 +33,79 @@ describe('PlanProgress', () => {
   })
 
   it('keeps the seconds out of what a screen reader is told', () => {
-    render(<PlanProgress startedAt={START} found={null} />)
+    render(waitingFor())
 
     expect(screen.getByRole('status')).not.toHaveTextContent('0 s')
     expect(screen.getByText('0 s')).toHaveAttribute('aria-hidden', 'true')
   })
 
-  it('says so when the routing service is slower than usual', async () => {
-    render(<PlanProgress startedAt={START} found={null} />)
+  it('is on the page with nothing to say before a plan is asked for', () => {
+    const { container, rerender } = render(
+      <PlanProgress waiting={false} startedAt={0} found={null} foundAt={0} />,
+    )
+    // A screen reader announces what is put into a status region that was
+    // already there, so the region must not arrive together with its text.
+    const region = screen.getByRole('status')
+    expect(region).toBeEmptyDOMElement()
+    expect(container.querySelector('.plan-steps')).not.toBeInTheDocument()
+
+    rerender(waitingFor())
+
+    expect(screen.getByRole('status')).toBe(region)
+    expect(region).toHaveTextContent('Finding truck routes')
+  })
+
+  it('says so, to a screen reader too, when the routing service is slower than usual', async () => {
+    render(waitingFor())
 
     await act(() => vi.advanceTimersByTimeAsync(12_000))
 
-    expect(
-      screen.getByText(/Slower than usual: the routing service has not answered yet/),
-    ).toBeInTheDocument()
-    expect(screen.queryByText(/usually takes/)).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Step 1 of 2. Slower than usual: the routing service has not answered yet.',
+    )
+    expect(screen.queryByText(/usually take/)).not.toBeInTheDocument()
   })
 
   it('moves to the second step when the routes are found, with what was found', () => {
-    const { container, rerender } = render(<PlanProgress startedAt={START} found={null} />)
+    const { container, rerender } = render(waitingFor())
     const steps = () =>
       [...container.querySelectorAll('.plan-steps i')].map((step) => step.className)
     expect(steps()).toEqual(['active', ''])
 
-    rerender(<PlanProgress startedAt={START} found={found} />)
+    rerender(waitingFor(found, START))
 
     expect(steps()).toEqual(['done', 'active'])
     expect(screen.getByRole('status')).toHaveTextContent('Reading the forecast at 17 checkpoints')
-    expect(screen.getByText('Step 2 of 2. 3 routes found, 100 to 120 mi.')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Step 2 of 2. 3 routes found, 100 to 120 mi.',
+    )
+  })
+
+  it('says so when the weather service is slower than usual, counted from when the routes were found', async () => {
+    const { rerender } = render(waitingFor())
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    rerender(waitingFor(found, START + 10_000))
+    // Ten seconds went on the routes; the forecast has only just been asked for.
+    expect(screen.getByRole('status')).toHaveTextContent('3 routes found')
+
+    await act(() => vi.advanceTimersByTimeAsync(8_000))
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Step 2 of 2. Slower than usual: the weather service has not answered yet.',
+    )
+    expect(screen.getByText('18 s')).toBeInTheDocument()
+  })
+
+  it('starts the count again for a new request', async () => {
+    const { rerender } = render(waitingFor())
+    await act(() => vi.advanceTimersByTimeAsync(5_000))
+    expect(screen.getByText('5 s')).toBeInTheDocument()
+
+    rerender(<PlanProgress waiting startedAt={START + 5_000} found={null} foundAt={0} />)
+    expect(screen.getByText('0 s')).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(2_000))
+
+    expect(screen.getByText('2 s')).toBeInTheDocument()
   })
 
   it.each([
@@ -68,9 +119,9 @@ describe('PlanProgress', () => {
       '2 routes found, 1,006 to 1,338 mi.',
     ],
   ])('writes out how many routes were found and how long they are', (some, text) => {
-    render(<PlanProgress startedAt={START} found={{ ...found, routes: some }} />)
+    render(waitingFor({ ...found, routes: some }, START))
 
-    expect(screen.getByText(`Step 2 of 2. ${text}`)).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(`Step 2 of 2. ${text}`)
   })
 })
 
