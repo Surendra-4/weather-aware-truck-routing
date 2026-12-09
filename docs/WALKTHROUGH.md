@@ -18,17 +18,19 @@ The driver enters an origin, a destination, a departure time, the load weight an
 
 ### 2. Read the recommendation
 
-"Plan trip" returns three truck routes. The banner at the top names the recommended route and lists the criteria that decided it, with every route's value, so the choice can be checked.
+"Plan trip" returns three truck routes. The block at the top of the result names the recommended route and lists the criteria that decided it, with every route's value, so the choice can be checked. It is drawn open when the route is clear, boxed when the route carries High or Severe miles, and white on black when travel is not advised.
 
-Each route card shows travel time, distance, arrival time, the miles at each risk level as a bar and as numbers, and the average risk.
+Under it each route is a strip on one shared mile scale, coloured by risk level in travel order. The strips show where a bad stretch falls and how the routes compare in length, not only how many miles are at each level. Each strip is followed by the route's rank, arrival time and average risk, and the miles at each level.
 
 On the map each route is coloured by risk level along its length. The selected route is drawn wider, with its checkpoints and their ETAs. A badge on each route gives its letter, travel time and distance.
 
-![Three routes coloured by risk level with the recommendation and route cards](screenshots/02-results.png)
+![Three routes coloured by risk level, with the recommendation and the route strips](screenshots/02-results.png)
 
 ### 3. Check a checkpoint against the rules
 
-Select a route by clicking its card, its line on the map or its badge. The table under the cards lists every checkpoint of that route with its ETA, wind and gust, rain, snow and level.
+Select a route by clicking its strip, its line on the map or its badge. The table under the strips lists every checkpoint of that route with its ETA, wind and gust, rain, snow and level.
+
+Moving the pointer along the selected route's strip reads out the checkpoint underneath: mile, ETA, level, wind and gust. A click there opens that checkpoint on the map.
 
 Clicking a row, or a checkpoint on the map, opens a popup with the same raw values, the level, and which factor set it. When a load rule raised the level, the popup and the table say which rule. This is how any classification can be checked against the brief's table by eye.
 
@@ -85,8 +87,8 @@ The domain package imports nothing from Django or `requests`, so every rule abov
 
 1. **The question (20 s).** "A driver has a load and a departure time and wants the safest way there." Show the empty form and the map.
 2. **Enter the trip (30 s).** Type "Chicago" and pick it with the arrow keys. Type "Denver". Set the load to 42,000 lb, leave 25 miles, press "Plan trip".
-3. **The recommendation (40 s).** Read the banner: which route, and the line that decided it. Point at the three cards: time, distance, the bar of miles at each level, average risk.
-4. **The map (30 s).** Point at the colours along each route and the ETAs beside the checkpoints. Click another route's badge to select it.
+3. **The recommendation (40 s).** Read the recommendation: which route, and the line that decided it. Point at the three strips: where each route's bad stretch falls on the mile scale, then time, distance, miles at each level and average risk.
+4. **The map (30 s).** Point at the colours along each route and the ETAs beside the checkpoints. Click another route's badge to select it. Move the pointer along the selected strip and click a red stretch to open that checkpoint.
 5. **One checkpoint, checked by hand (40 s).** Click a windy row in the table. Read wind and gust from the popup, find the gust in the brief's table, and show that the level matches. If a load rule applied, say which.
 6. **The forecast (30 s).** Press "Play forecast" and let the heatmap run. Pause, then drag the slider to 24 hours.
 7. **On a phone (20 s).** Narrow the window. Fold the sheet away and bring it back.
