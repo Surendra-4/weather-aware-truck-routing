@@ -132,10 +132,25 @@ add_vercel_project() {
 
 set_vercel_env() {
   local name="$1" value="$2"
-  run_vercel env rm "$name" production --yes --cwd backend >/dev/null 2>&1 || true
-  if ! printf '%s\n' "$value" | run_vercel env add "$name" production --cwd backend >/dev/null; then
+  # The value goes in on stdin, never on the command line. --force overwrites
+  # the value from an earlier deploy, which is what makes this safe to run again.
+  if ! printf '%s' "$value" \
+    | run_vercel env add "$name" --environment production --force --yes --cwd backend >/dev/null; then
     fail "could not set Vercel production variable $name"
   fi
+}
+
+# The stable production address a deploy was aliased to. The per-deployment
+# address is no use to visitors: it sits behind Vercel's login.
+extract_production_domain() {
+  local output="$1" url
+  url="$(printf '%s\n' "$output" \
+    | grep -Eo '"productionUrl": *"https://[^"]+"' | grep -Eo 'https://[^"]+' | tail -n 1 || true)"
+  if [[ -z "$url" ]]; then
+    url="$(printf '%s\n' "$output" | grep 'Aliased' \
+      | grep -Eo 'https://[A-Za-z0-9._-]+\.vercel\.app' | tail -n 1 || true)"
+  fi
+  printf '%s' "${url#https://}"
 }
 
 extract_deployment_url() {
@@ -146,9 +161,16 @@ extract_deployment_url() {
 # Checking for both fields stops the frontend from being pointed at an address
 # that belongs to another project.
 api_answers() {
-  local api_domain="$1" body
-  body="$(curl -fsS --max-time 30 "https://$api_domain/api/health" 2>/dev/null || true)"
-  [[ "$body" == *'"status"'* && "$body" == *'"time"'* ]]
+  local api_domain="$1" body attempt
+  # A new deployment can take a few seconds to answer, so try more than once.
+  for attempt in 1 2 3 4; do
+    body="$(curl -fsS --max-time 20 "https://$api_domain/api/health" 2>/dev/null || true)"
+    if [[ "$body" == *'"status"'* && "$body" == *'"time"'* ]]; then
+      return 0
+    fi
+    sleep 3
+  done
+  return 1
 }
 
 write_frontend_rewrite() {
@@ -198,12 +220,15 @@ run_api() {
   deployment_url="$(extract_deployment_url "$deploy_output")"
   [[ -n "$deployment_url" ]] || fail 'could not find the API deployment URL in Vercel output'
 
-  if ! inspect_output="$(run_vercel inspect "$deployment_url" --cwd backend 2>&1)"; then
-    printf '%s\n' "$inspect_output" >&2
-    fail 'could not inspect the API deployment'
+  api_domain="$(extract_production_domain "$deploy_output")"
+  if [[ -z "$api_domain" ]]; then
+    if ! inspect_output="$(run_vercel inspect "$deployment_url" --cwd backend 2>&1)"; then
+      printf '%s\n' "$inspect_output" >&2
+      fail 'could not inspect the API deployment'
+    fi
+    api_domain="$(extract_project_domain "$inspect_output" truck-weather-routing-api)"
   fi
-  api_domain="$(extract_project_domain "$inspect_output" truck-weather-routing-api)"
-  [[ -n "$api_domain" ]] || fail 'could not find the API alias in Vercel inspect output'
+  [[ -n "$api_domain" ]] || fail 'could not find the API production address in the Vercel output'
   api_answers "$api_domain" \
     || fail "https://$api_domain/api/health did not answer like this API. See PLAN.md section 9.6 (Django not detected, or deployment protection)."
   API_DOMAIN="https://$api_domain"
@@ -255,12 +280,24 @@ run_frontend() {
   printf '%s\n' "$deploy_output"
   deployment_url="$(extract_deployment_url "$deploy_output")"
   [[ -n "$deployment_url" ]] || fail 'could not find the frontend deployment URL in Vercel output'
-  if ! inspect_output="$(run_vercel inspect "$deployment_url" --cwd frontend 2>&1)"; then
-    printf '%s\n' "$inspect_output" >&2
-    fail 'could not inspect the frontend deployment'
+  app_domain="$(extract_production_domain "$deploy_output")"
+  if [[ -z "$app_domain" ]]; then
+    if ! inspect_output="$(run_vercel inspect "$deployment_url" --cwd frontend 2>&1)"; then
+      printf '%s\n' "$inspect_output" >&2
+      fail 'could not inspect the frontend deployment'
+    fi
+    app_domain="$(extract_project_domain "$inspect_output" truck-weather-routing)"
   fi
-  app_domain="$(extract_project_domain "$inspect_output" truck-weather-routing)"
-  [[ -n "$app_domain" ]] || fail 'could not find the frontend alias in Vercel inspect output'
+  [[ -n "$app_domain" ]] || fail 'could not find the frontend production address in the Vercel output'
+  # The site is only working if its /api rewrite reaches this project's API.
+  if ! api_answers "$app_domain"; then
+    if curl -sI --max-time 20 "https://$app_domain/api/health" | grep -qi '^x-vercel-mitigated'; then
+      # Vercel answers with a browser check when one address sends it many
+      # requests in a short time. The deployment itself is not affected.
+      fail "Vercel is showing its security checkpoint to this machine, so https://$app_domain could not be checked. Open it in a browser, or try again in a few minutes."
+    fi
+    fail "https://$app_domain/api/health did not answer. The rewrite in frontend/vercel.json is not reaching the API."
+  fi
   printf 'App URL: https://%s\n' "$app_domain"
 }
 
