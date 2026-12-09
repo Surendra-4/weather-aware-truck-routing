@@ -1,0 +1,82 @@
+{
+  "formatVersion": "0.0.12",
+  "routes": [
+    {
+      "summary": {
+        "lengthInMeters": 1614800,
+        "travelTimeInSeconds": 54120,
+        "trafficDelayInSeconds": 420
+      },
+      "legs": [
+        {
+          "points": [
+            {"latitude": 41.8756, "longitude": -87.6244},
+            {"latitude": 41.5236, "longitude": -90.5776},
+            {"latitude": 41.2565, "longitude": -95.9345},
+            {"latitude": 41.1403, "longitude": -100.7601},
+            {"latitude": 40.6255, "longitude": -103.2077},
+            {"latitude": 39.7392, "longitude": -104.9849}
+          ]
+        }
+      ],
+      "progress": [
+        {"pointIndex": 0, "travelTimeInSeconds": 0, "distanceInMeters": 0},
+        {"pointIndex": 1, "travelTimeInSeconds": 9000, "distanceInMeters": 268400},
+        {"pointIndex": 2, "travelTimeInSeconds": 25200, "distanceInMeters": 752500},
+        {"pointIndex": 3, "travelTimeInSeconds": 39800, "distanceInMeters": 1189000},
+        {"pointIndex": 4, "travelTimeInSeconds": 47500, "distanceInMeters": 1419900},
+        {"pointIndex": 5, "travelTimeInSeconds": 54120, "distanceInMeters": 1614800}
+      ]
+    },
+    {
+      "summary": {
+        "lengthInMeters": 1756000,
+        "travelTimeInSeconds": 60300
+      },
+      "legs": [
+        {
+          "points": [
+            {"latitude": 41.8756, "longitude": -87.6244},
+            {"latitude": 39.7817, "longitude": -89.6501},
+            {"latitude": 39.0997, "longitude": -94.5786},
+            {"latitude": 38.8403, "longitude": -97.6114},
+            {"latitude": 39.3508, "longitude": -101.7102},
+            {"latitude": 39.7392, "longitude": -104.9849}
+          ]
+        }
+      ],
+      "progress": [
+        {"pointIndex": 0, "travelTimeInSeconds": 0, "distanceInMeters": 0},
+        {"pointIndex": 3, "travelTimeInSeconds": 36400, "distanceInMeters": 1061800},
+        {"pointIndex": 5, "travelTimeInSeconds": 60300, "distanceInMeters": 1756000}
+      ]
+    },
+    {
+      "summary": {
+        "lengthInMeters": 1973500,
+        "travelTimeInSeconds": 68400,
+        "trafficDelayInSeconds": 0
+      },
+      "legs": [
+        {
+          "points": [
+            {"latitude": 41.8756, "longitude": -87.6244},
+            {"latitude": 43.0731, "longitude": -89.4012},
+            {"latitude": 43.5446, "longitude": -96.7311},
+            {"latitude": 44.0805, "longitude": -103.231},
+            {"latitude": 41.14, "longitude": -104.8202},
+            {"latitude": 39.7392, "longitude": -104.9849}
+          ]
+        }
+      ],
+      "progress": [
+        {"pointIndex": 0, "travelTimeInSeconds": 0, "distanceInMeters": 0},
+        {"pointIndex": 1, "travelTimeInSeconds": 7900, "distanceInMeters": 213400},
+        {"pointIndex": 2, "travelTimeInSeconds": 29600, "distanceInMeters": 856800},
+        {"pointIndex": 3, "travelTimeInSeconds": 49300, "distanceInMeters": 1424100},
+        {"pointIndex": 4, "travelTimeInSeconds": 62600, "distanceInMeters": 1804500},
+        {"pointIndex": 5, "travelTimeInSeconds": 68400, "distanceInMeters": 1973500}
+      ]
+    }
+  ]
+}

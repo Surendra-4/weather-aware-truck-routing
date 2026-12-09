@@ -68,17 +68,20 @@ def _progress_knots(
     """Turn TomTom's ``progress`` list into (metres, seconds) knots.
 
     The result always starts at (0, 0) and ends at (length, duration). An entry
-    without a distance takes it from the geometry. Knots are sorted by distance
-    and any whose time runs backwards is dropped.
+    without a distance takes it from the geometry, scaled to the route's length.
+    Knots are sorted by distance and any whose time runs backwards is dropped.
     """
     cumulative = cumulative_distances(points)
+    # The geometry measures a little shorter or longer than the length TomTom
+    # reports. Distances read off it are scaled so that its end is the route's end.
+    scale = length_m / cumulative[-1] if cumulative[-1] else 1.0
     knots: list[tuple[float, float]] = []
     for entry in item.get("progress") or []:
         try:
             distance = entry.get("distanceInMeters")
             if distance is None:
                 index = max(0, min(len(cumulative) - 1, int(entry["pointIndex"])))
-                distance = cumulative[index]
+                distance = cumulative[index] * scale
             knots.append((float(distance), float(entry["travelTimeInSeconds"])))
         except (KeyError, TypeError, ValueError):
             continue
