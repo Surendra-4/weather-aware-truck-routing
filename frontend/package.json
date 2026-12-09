@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -b",
     "test": "vitest run",
     "e2e": "playwright test --grep-invert \"@live|@docs\"",
     "e2e:live": "playwright test --grep @live",

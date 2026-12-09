@@ -1,3 +1,539 @@
-import type { HeatmapResponse, TripPlan } from '../api/types'
-export type MapDebug = { layers: string[]; selectedRoute: string|null; heatmapHour:number; heatmapWeights:number[] }
-export class MapController { private plan:TripPlan|null=null; private selected:string|null=null; private hour=0; private heatmap:HeatmapResponse|null=null; private container:HTMLElement; constructor(container:HTMLElement){this.container=container;this.container.dataset.mapReady='true';this.container.dataset.heatmapVisible='true';this.container.dataset.heatmapHour='0';this.render()} showPlan(plan:TripPlan){this.plan=plan;this.selected=plan.routes.find(r=>r.recommended)?.id||plan.routes[0]?.id||null;this.container.dataset.routeCount=String(plan.routes.length);this.container.dataset.selectedRoute=this.selected||'';this.render()} selectRoute(id:string){this.selected=id;this.container.dataset.selectedRoute=id;this.render()} openCheckpoint(routeId:string,index:number){const route=this.plan?.routes.find(r=>r.id===routeId);const c=route?.checkpoints[index];if(c){this.container.dataset.popupCheckpoint=`${routeId}:${index}`;this.container.dispatchEvent(new CustomEvent('checkpointselect',{detail:c}))}} setHeatmap(grid:HeatmapResponse | {points:[number,number][]; start:string; hours:number}, severity?:number[][]){this.heatmap='severity' in grid ? grid : {start:grid.start,hours:grid.hours,times:Array.from({length:49},(_,i)=>new Date(new Date(grid.start).getTime()+i*3600000).toISOString()),severity:severity || []};this.container.dataset.heatmapPoints=String(this.heatmap.severity.length);this.render()} setHour(h:number){this.hour=Math.max(0,Math.min(48,h));this.container.dataset.heatmapHour=String(this.hour);this.render()} setHeatmapVisible(on:boolean){this.container.dataset.heatmapVisible=String(on)} clear(){this.plan=null;this.heatmap=null;this.container.dataset.routeCount='0';this.container.dataset.heatmapPoints='0';this.render()} debugState():MapDebug{return {layers:['heatmap','routes-hit','routes-unselected','routes-selected-casing','routes-selected','checkpoints-unselected','checkpoints-selected'],selectedRoute:this.selected,heatmapHour:this.hour,heatmapWeights:this.heatmap?this.heatmap.severity.map(row=>{const lower=Math.floor(this.hour);const upper=Math.min(48,lower+1);const fraction=this.hour-lower;return row[lower]*(1-fraction)+(row[upper]||row[lower])*fraction}):[]}} private render(){let canvas=this.container.querySelector('canvas');if(!canvas){canvas=document.createElement('canvas');canvas.setAttribute('aria-label','Route map');this.container.appendChild(canvas)}let text=this.container.querySelector('.map-overlay');if(this.plan){if(!text){text=document.createElement('div');text.className='map-overlay';this.container.appendChild(text)}text.textContent=`${this.plan.routes.length} routes · ${this.selected||''}`}else if(text)text.remove()}}
+import type {
+  GeoJSONSource,
+  Map as MapLibreMap,
+  MapMouseEvent,
+  Marker,
+  Popup,
+  StyleSpecification,
+} from 'maplibre-gl'
+import type { HeatmapGrid, TripPlan } from '../api/types'
+import {
+  CHECKPOINTS_SOURCE,
+  ETA_LABEL_LAYER,
+  checkpointCollection,
+  checkpointLayerIds,
+  checkpointLayers,
+  checkpointPopup,
+  etaLabelLayer,
+} from './checkpointLayers'
+import { interpolateFrame } from './heatmapFrames'
+import {
+  HEAT_LAYER,
+  HEAT_SOURCE,
+  type HeatCollection,
+  heatmapCollection,
+  heatmapLayer,
+  heatmapRadius,
+} from './heatmapLayer'
+import { initialStyle, isE2E, rasterFallbackStyle } from './mapStyle'
+import {
+  ROUTES_SOURCE,
+  badgeCheckpoint,
+  placePin,
+  routeBadge,
+  routeCollection,
+  routeLayerIds,
+  routeLayers,
+  selectedFilter,
+  unselectedFilter,
+} from './routeLayers'
+
+export type MapLibre = typeof import('maplibre-gl')
+
+/** What the browser tests read to check the map without looking at pixels. */
+export interface MapDebugState {
+  ready: boolean
+  /** This app's layers that exist in the map, in draw order (bottom first). */
+  layers: string[]
+  selectedRoute: string | null
+  selectedFilter: unknown
+  unselectedFilter: unknown
+  routeFeatures: number
+  checkpointFeatures: number
+  /** Features of the selected route that are actually drawn in the viewport. */
+  renderedSelectedFeatures: number
+  badges: number
+  popupCheckpoint: string | null
+  heatFeatures: number
+  heatmapHour: number
+  heatmapWeights: number[]
+  heatmapVisible: boolean
+  /** How many times the heatmap has been redrawn. At most once per animation frame. */
+  heatmapUpdates: number
+  /** Mean time in milliseconds of recent heatmap redraws. */
+  meanApplyMs: number
+  center: [number, number]
+  zoom: number
+}
+
+interface MapControllerOptions {
+  /** Called when the user picks a route on the map (a line, a checkpoint or a badge). */
+  onRouteSelect?: (routeId: string) => void
+}
+
+const DEFAULT_CENTER: [number, number] = [-98.5, 39.8]
+const DEFAULT_ZOOM = 3.6
+const MAX_HOUR = 48
+/** Cell size assumed until the first heatmap grid arrives. */
+const DEFAULT_CELL_SIZE_M = 24_000
+/** Pixels a route badge floats above its checkpoint. */
+const BADGE_OFFSET: [number, number] = [0, -14]
+const SELECTED_LAYERS = ['routes-selected-casing', 'routes-selected', 'checkpoints-selected']
+const UNSELECTED_LAYERS = ['routes-unselected', 'checkpoints-unselected']
+
+/**
+ * A font the basemap can draw text with, or null when it has no fonts.
+ * Only fonts the style already uses are known to exist on its font server,
+ * so the choice is made from those: an upright "Regular" face when there is one.
+ */
+function basemapFont(style: StyleSpecification): string[] | null {
+  if (!style.glyphs) return null
+  const fonts: string[][] = []
+  for (const layer of style.layers) {
+    if (layer.type !== 'symbol') continue
+    const font = layer.layout?.['text-font']
+    if (Array.isArray(font) && font.every((name) => typeof name === 'string')) {
+      fonts.push(font as string[])
+    }
+  }
+  return fonts.find((font) => font.some((name) => name.includes('Regular'))) ?? fonts[0] ?? null
+}
+
+/**
+ * Owns the MapLibre map. React components call these methods; nothing on the
+ * map is driven by React state, so moving the forecast slider never re-renders
+ * the page.
+ *
+ * Every method is safe to call before the basemap has loaded: the controller
+ * remembers the plan, the selection and the heatmap and draws them once it can.
+ */
+export class MapController {
+  private readonly container: HTMLElement
+  private readonly lib: MapLibre
+  private readonly map: MapLibreMap
+  private readonly onRouteSelect: (routeId: string) => void
+
+  private ready = false
+  private styleArrived = false
+  private usedFallback = false
+
+  private plan: TripPlan | null = null
+  private selected: string | null = null
+
+  private heat: HeatCollection = heatmapCollection([])
+  private severity: number[][] = []
+  private weights: number[] = []
+  private cellSizeM = DEFAULT_CELL_SIZE_M
+  private hour = 0
+  private heatVisible = true
+  private frame: number | null = null
+  private applyTimes: number[] = []
+  private applyCount = 0
+
+  private popup: Popup | null = null
+  private popupRoute: string | null = null
+  private markers: Marker[] = []
+  private badges = new Map<string, HTMLElement>()
+
+  constructor(container: HTMLElement, lib: MapLibre, options: MapControllerOptions = {}) {
+    this.container = container
+    this.lib = lib
+    this.onRouteSelect = options.onRouteSelect ?? (() => undefined)
+    this.writeAttributes()
+
+    this.map = new lib.Map({
+      container,
+      style: initialStyle(),
+      center: DEFAULT_CENTER,
+      zoom: DEFAULT_ZOOM,
+      dragRotate: false,
+      pitchWithRotate: false,
+    })
+    this.map.touchZoomRotate.disableRotation()
+    this.map.addControl(new lib.NavigationControl({ showCompass: false }), 'top-left')
+
+    this.map.on('styledata', () => {
+      this.styleArrived = true
+    })
+    this.map.on('error', () => this.handleStyleError())
+    this.map.on('style.load', () => this.handleStyleLoad())
+    this.map.on('click', (event) => this.handleClick(event))
+    for (const layer of ['routes-hit', ...checkpointLayerIds]) {
+      this.map.on('mouseenter', layer, () => {
+        this.map.getCanvas().style.cursor = 'pointer'
+      })
+      this.map.on('mouseleave', layer, () => {
+        this.map.getCanvas().style.cursor = ''
+      })
+    }
+  }
+
+  /** Draw a plan's routes and checkpoints, select the recommended route and fit the camera. */
+  showPlan(plan: TripPlan): void {
+    this.plan = plan
+    this.selected = plan.routes.find((route) => route.recommended)?.id ?? plan.routes[0]?.id ?? null
+    this.closePopup()
+    // The heatmap on screen belongs to the previous plan. Clear it until the new one arrives.
+    this.severity = []
+    this.heat = heatmapCollection([])
+    this.hour = 0
+    this.writeAttributes()
+    if (this.ready) {
+      this.source(HEAT_SOURCE)?.setData(this.heat)
+      this.drawPlan(true)
+    }
+  }
+
+  /** Highlight one route. Only layer filters change; no geometry is sent again. */
+  selectRoute(routeId: string): void {
+    if (!this.plan?.routes.some((route) => route.id === routeId)) return
+    this.selected = routeId
+    if (this.popupRoute !== null && this.popupRoute !== routeId) this.closePopup()
+    this.applySelection()
+  }
+
+  /** Open the popup for one checkpoint, moving the map if it is out of view. */
+  openCheckpoint(routeId: string, index: number): void {
+    const checkpoint = this.plan?.routes.find((route) => route.id === routeId)?.checkpoints[index]
+    if (!checkpoint || !this.ready) return
+    if (routeId !== this.selected) this.pick(routeId)
+    this.closePopup()
+
+    const position: [number, number] = [checkpoint.lon, checkpoint.lat]
+    const popup = new this.lib.Popup({ offset: 12, maxWidth: '280px' })
+      .setLngLat(position)
+      .setDOMContent(checkpointPopup(routeId, checkpoint))
+      .addTo(this.map)
+    popup.on('close', () => {
+      if (this.popup !== popup) return
+      this.popup = null
+      this.popupRoute = null
+      delete this.container.dataset.popupCheckpoint
+    })
+    this.popup = popup
+    this.popupRoute = routeId
+    this.container.dataset.popupCheckpoint = `${routeId}:${index}`
+
+    if (!this.map.getBounds().contains(position)) {
+      this.map.easeTo({ center: position, duration: this.animationMs(500) })
+    }
+  }
+
+  /**
+   * Give the map a heatmap: the plan's grid and the severity of every cell for
+   * hours 0 to 48. Ignored if the two do not describe the same cells.
+   */
+  setHeatmap(grid: HeatmapGrid, severity: number[][]): void {
+    if (severity.length !== grid.points.length) return
+    this.severity = severity
+    this.cellSizeM = grid.cell_size_m
+    this.heat = heatmapCollection(grid.points)
+    this.weights = []
+    this.container.dataset.heatmapPoints = String(grid.points.length)
+    if (this.ready) {
+      this.map.setPaintProperty(HEAT_LAYER, 'heatmap-radius', heatmapRadius(this.cellSizeM))
+      this.applyHour()
+    }
+  }
+
+  /**
+   * Show the forecast for an hour from 0 to 48, which may be fractional.
+   * However often this is called, the map is updated at most once per frame.
+   */
+  setHour(hour: number): void {
+    this.hour = Math.max(0, Math.min(MAX_HOUR, hour))
+    this.container.dataset.heatmapHour = String(Math.floor(this.hour))
+    if (this.frame !== null) return
+    this.frame = requestAnimationFrame(() => {
+      this.frame = null
+      this.applyHour()
+    })
+  }
+
+  setHeatmapVisible(visible: boolean): void {
+    this.heatVisible = visible
+    this.container.dataset.heatmapVisible = String(visible)
+    if (this.ready) {
+      this.map.setLayoutProperty(HEAT_LAYER, 'visibility', visible ? 'visible' : 'none')
+    }
+  }
+
+  /** Remove the plan and the heatmap from the map. */
+  clear(): void {
+    this.plan = null
+    this.selected = null
+    this.severity = []
+    this.heat = heatmapCollection([])
+    this.hour = 0
+    this.closePopup()
+    this.writeAttributes()
+    if (this.ready) {
+      this.source(HEAT_SOURCE)?.setData(this.heat)
+      this.drawPlan(false)
+    }
+  }
+
+  /** Free the WebGL context and every listener. */
+  destroy(): void {
+    if (this.frame !== null) cancelAnimationFrame(this.frame)
+    this.frame = null
+    this.closePopup()
+    this.removeMarkers()
+    this.ready = false
+    this.container.dataset.mapReady = 'false'
+    this.map.remove()
+  }
+
+  debugState(): MapDebugState {
+    const ours = new Set<string>([
+      HEAT_LAYER,
+      ...routeLayerIds,
+      ...checkpointLayerIds,
+      ETA_LABEL_LAYER,
+    ])
+    const layers = this.ready
+      ? this.map
+          .getStyle()
+          .layers.map((layer) => layer.id)
+          .filter((id) => ours.has(id))
+      : []
+    const center = this.map.getCenter()
+    const mean = this.applyTimes.length
+      ? this.applyTimes.reduce((sum, ms) => sum + ms, 0) / this.applyTimes.length
+      : 0
+    return {
+      ready: this.ready,
+      layers,
+      selectedRoute: this.selected,
+      selectedFilter: this.ready ? this.map.getFilter('routes-selected') : null,
+      unselectedFilter: this.ready ? this.map.getFilter('routes-unselected') : null,
+      routeFeatures: this.sourceFeatureCount(ROUTES_SOURCE),
+      checkpointFeatures: this.sourceFeatureCount(CHECKPOINTS_SOURCE),
+      renderedSelectedFeatures: this.ready
+        ? this.map.queryRenderedFeatures({ layers: ['routes-selected'] }).length
+        : 0,
+      badges: this.badges.size,
+      popupCheckpoint: this.container.dataset.popupCheckpoint ?? null,
+      heatFeatures: this.sourceFeatureCount(HEAT_SOURCE),
+      heatmapHour: this.hour,
+      heatmapWeights: this.heat.features.map((feature) => feature.properties.w),
+      heatmapVisible: this.ready
+        ? this.map.getLayoutProperty(HEAT_LAYER, 'visibility') !== 'none'
+        : this.heatVisible,
+      heatmapUpdates: this.applyCount,
+      meanApplyMs: mean,
+      center: [center.lng, center.lat],
+      zoom: this.map.getZoom(),
+    }
+  }
+
+  /**
+   * Where a coordinate is on screen, in pixels from the map container's top-left
+   * corner. The browser tests use it to click a real route or checkpoint.
+   */
+  debugProject(lon: number, lat: number): [number, number] {
+    const point = this.map.project([lon, lat])
+    return [point.x, point.y]
+  }
+
+  // ---- internals ----
+
+  private source(id: string): GeoJSONSource | undefined {
+    return this.map.getSource(id) as GeoJSONSource | undefined
+  }
+
+  /** Number of features currently held by one of this app's GeoJSON sources. */
+  private sourceFeatureCount(id: string): number {
+    if (!this.ready) return 0
+    const data = this.source(id)?.serialize().data
+    if (data && typeof data === 'object' && 'features' in data) return data.features.length
+    return 0
+  }
+
+  private animationMs(ms: number): number {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    return isE2E || reduced ? 0 : ms
+  }
+
+  private writeAttributes(): void {
+    const data = this.container.dataset
+    data.mapReady = String(this.ready)
+    data.routeCount = String(this.plan?.routes.length ?? 0)
+    data.selectedRoute = this.selected ?? ''
+    data.heatmapPoints = String(this.heat.features.length)
+    data.heatmapHour = String(Math.floor(this.hour))
+    data.heatmapVisible = String(this.heatVisible)
+  }
+
+  /** The vector basemap failed before any style arrived: fall back to raster tiles once. */
+  private handleStyleError(): void {
+    if (this.styleArrived || this.usedFallback || isE2E) return
+    this.usedFallback = true
+    this.map.setStyle(rasterFallbackStyle)
+  }
+
+  /** A style finished loading (the first one, or the fallback): add our layers and redraw. */
+  private handleStyleLoad(): void {
+    this.installLayers()
+    this.ready = true
+    this.container.dataset.mapReady = 'true'
+    this.drawPlan(true)
+    if (this.severity.length) this.applyHour()
+  }
+
+  /**
+   * Add this app's sources and layers on top of the basemap. Bottom to top:
+   * heatmap (under the basemap's place names), route lines, checkpoints, ETA text.
+   */
+  private installLayers(): void {
+    const map = this.map
+    if (map.getSource(ROUTES_SOURCE)) return
+    const style = map.getStyle()
+    const firstSymbolLayer = style.layers.find((layer) => layer.type === 'symbol')?.id
+    const font = basemapFont(style)
+
+    map.addSource(HEAT_SOURCE, { type: 'geojson', data: this.heat })
+    map.addSource(ROUTES_SOURCE, { type: 'geojson', data: routeCollection([]) })
+    map.addSource(CHECKPOINTS_SOURCE, { type: 'geojson', data: checkpointCollection([]) })
+
+    for (const layer of routeLayers(this.selected)) map.addLayer(layer)
+    for (const layer of checkpointLayers(this.selected)) map.addLayer(layer)
+    if (font) map.addLayer(etaLabelLayer(this.selected, font))
+    map.addLayer(heatmapLayer(this.cellSizeM), firstSymbolLayer ?? routeLayerIds[0])
+    map.setLayoutProperty(HEAT_LAYER, 'visibility', this.heatVisible ? 'visible' : 'none')
+  }
+
+  private drawPlan(fit: boolean): void {
+    const routes = this.plan?.routes ?? []
+    this.source(ROUTES_SOURCE)?.setData(routeCollection(routes))
+    this.source(CHECKPOINTS_SOURCE)?.setData(checkpointCollection(routes))
+    this.drawMarkers()
+    this.applySelection()
+    if (fit && routes.length) this.fitToRoutes()
+  }
+
+  private applySelection(): void {
+    this.container.dataset.selectedRoute = this.selected ?? ''
+    for (const [routeId, badge] of this.badges) {
+      badge.classList.toggle('selected', routeId === this.selected)
+    }
+    if (!this.ready) return
+    for (const id of [...SELECTED_LAYERS, ETA_LABEL_LAYER]) {
+      if (this.map.getLayer(id)) this.map.setFilter(id, selectedFilter(this.selected))
+    }
+    for (const id of UNSELECTED_LAYERS) this.map.setFilter(id, unselectedFilter(this.selected))
+  }
+
+  /** The user chose a route on the map: select it and tell the page. */
+  private pick(routeId: string): void {
+    this.selectRoute(routeId)
+    this.onRouteSelect(routeId)
+  }
+
+  private removeMarkers(): void {
+    for (const marker of this.markers) marker.remove()
+    this.markers = []
+    this.badges.clear()
+  }
+
+  /** Origin and destination pins, and one badge per route. */
+  private drawMarkers(): void {
+    this.removeMarkers()
+    const plan = this.plan
+    const routes = plan?.routes ?? []
+    if (!plan || !routes.length) return
+
+    const place = (
+      element: HTMLElement,
+      lon: number,
+      lat: number,
+      anchor: 'center' | 'bottom',
+      offset: [number, number] = [0, 0],
+    ) => {
+      const marker = new this.lib.Marker({ element, anchor, offset })
+        .setLngLat([lon, lat])
+        .addTo(this.map)
+      this.markers.push(marker)
+    }
+    // Pins sit where the first route actually starts and ends, which is on the road.
+    const first = routes[0].checkpoints[0]
+    const last = routes[0].checkpoints[routes[0].checkpoints.length - 1]
+    place(placePin('origin', plan.trip.origin.label), first.lon, first.lat, 'center')
+    place(placePin('destination', plan.trip.destination.label), last.lon, last.lat, 'center')
+
+    for (const route of routes) {
+      const at = badgeCheckpoint(route)
+      const badge = routeBadge(route, (routeId) => this.pick(routeId))
+      this.badges.set(route.id, badge)
+      // Lifted clear of the checkpoint it points at, so that checkpoint can still be clicked.
+      place(badge, at.lon, at.lat, 'bottom', BADGE_OFFSET)
+    }
+  }
+
+  private fitToRoutes(): void {
+    const routes = this.plan?.routes ?? []
+    const bounds = new this.lib.LngLatBounds()
+    for (const route of routes) {
+      const [west, south, east, north] = route.bbox
+      bounds.extend([west, south])
+      bounds.extend([east, north])
+    }
+    const smallerSide = Math.min(this.container.clientWidth, this.container.clientHeight)
+    // Less padding on a small map, so the routes are not squeezed into its middle.
+    const padding = Math.max(16, Math.min(64, Math.floor(smallerSide / 10)))
+    this.map.fitBounds(bounds, { padding, maxZoom: 12, duration: this.animationMs(700) })
+  }
+
+  /** Write the current hour's severity into the heat features and hand them to the map. */
+  private applyHour(): void {
+    if (!this.ready) return
+    const started = performance.now()
+    interpolateFrame(this.severity, this.hour, this.weights)
+    const features = this.heat.features
+    for (let i = 0; i < features.length; i += 1) {
+      features[i].properties.w = this.weights[i] ?? 0
+    }
+    this.source(HEAT_SOURCE)?.setData(this.heat)
+    this.applyCount += 1
+    this.applyTimes.push(performance.now() - started)
+    if (this.applyTimes.length > 400) this.applyTimes.shift()
+  }
+
+  private closePopup(): void {
+    const popup = this.popup
+    this.popup = null
+    this.popupRoute = null
+    delete this.container.dataset.popupCheckpoint
+    popup?.remove()
+  }
+
+  private handleClick(event: MapMouseEvent): void {
+    if (!this.ready || !this.plan) return
+    const target = event.originalEvent.target
+    if (target instanceof Element && target.closest('.maplibregl-marker, .maplibregl-popup')) return
+
+    // A checkpoint under the pointer wins over the line it sits on.
+    const { x, y } = event.point
+    const reach = 6
+    const checkpoints = this.map.queryRenderedFeatures(
+      [
+        [x - reach, y - reach],
+        [x + reach, y + reach],
+      ],
+      { layers: [...checkpointLayerIds] },
+    )
+    if (checkpoints.length) {
+      const hit =
+        checkpoints.find((feature) => feature.properties.route_id === this.selected) ??
+        checkpoints[0]
+      this.openCheckpoint(String(hit.properties.route_id), Number(hit.properties.index))
+      return
+    }
+
+    const lines = this.map.queryRenderedFeatures(event.point, { layers: ['routes-hit'] })
+    const routeIds = [...new Set(lines.map((feature) => String(feature.properties.route_id)))]
+    // Where routes overlap, a click moves to one that is not selected yet.
+    const next = routeIds.find((routeId) => routeId !== this.selected)
+    if (next) this.pick(next)
+  }
+}
