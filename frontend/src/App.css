@@ -63,7 +63,8 @@
   padding: var(--panel-pad-top) var(--panel-inline) 18px;
   /* Anything positioned inside scrolls with the content instead of escaping to the panel. */
   position: relative;
-  scrollbar-color: var(--ink) transparent;
+  /* Third ink: it passes over the dark block and the chart paper, and shows on both. */
+  scrollbar-color: var(--ink-3) transparent;
   scrollbar-width: thin;
 }
 
