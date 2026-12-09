@@ -58,7 +58,7 @@ def test_clean_route_wins_even_with_more_severe_miles_than_a_no_travel_route():
     assert recommendation.route_id == "A"
     assert recommendation.decided_by == "no_travel_miles"
     assert recommendation.reasons == ("No Travel miles: A 0, B 200, C 250",)
-    assert [route.id for route in ranked] == ["A", "B", "C"]
+    assert {route.id: route.rank for route in ranked} == {"A": 1, "B": 2, "C": 3}
 
 
 def test_every_route_has_no_travel_miles_names_the_least_exposed():
@@ -76,7 +76,8 @@ def test_every_route_has_no_travel_miles_names_the_least_exposed():
     assert recommendation.headline == (
         "Travel is not advised at this departure time. Route B is the least exposed."
     )
-    assert [route.id for route in ranked] == ["B", "C", "A"]
+    assert {route.id: route.rank for route in ranked} == {"B": 1, "C": 2, "A": 3}
+    assert [route.id for route in ranked] == ["A", "B", "C"]
 
 
 def test_no_travel_line_is_left_out_when_no_route_has_any():

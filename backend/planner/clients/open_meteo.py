@@ -10,14 +10,20 @@ from datetime import UTC, datetime
 import requests
 from django.core.cache import cache
 
-from planner.domain.constants import WEATHER_CACHE_TTL_S, WEATHER_CHUNK
+from planner.domain.constants import (
+    WEATHER_CACHE_TTL_S,
+    WEATHER_CHUNK,
+    WEATHER_GET_CHUNK,
+    WEATHER_RETRY_AFTER_DEFAULT_S,
+    WEATHER_RETRY_AFTER_MAX_WAIT_S,
+)
 from planner.domain.models import HourlySeries
 from planner.errors import PlannerError
 
 DIRECT_BASE = "https://api.open-meteo.com"
 FORECAST_PATH = "/v1/forecast"
-WEATHER_MESSAGE = "The weather service is unavailable right now. Please try again shortly."
-RATE_MESSAGE = "The weather service is busy. Please try again shortly."
+TIMEOUT_S = 20
+RELAY_FAILURE_STATUSES = {403, 500, 502, 503, 504}
 
 
 def _hour_text(value: datetime) -> str:
@@ -63,17 +69,25 @@ def _request(
     headers: dict[str, str],
 ) -> requests.Response:
     if method == "GET":
-        return requests.get(url, params=params, headers=headers, timeout=20)
-    return requests.post(url, data=params, headers=headers, timeout=20)
+        return requests.get(url, params=params, headers=headers, timeout=TIMEOUT_S)
+    return requests.post(url, data=params, headers=headers, timeout=TIMEOUT_S)
+
+
+def _retry_after_s(response: requests.Response) -> int:
+    """Return the seconds Open-Meteo asks the caller to wait."""
+    try:
+        return int(float(response.headers.get("Retry-After", "")))
+    except (TypeError, ValueError):
+        return WEATHER_RETRY_AFTER_DEFAULT_S
 
 
 def _decode(response: requests.Response) -> list[HourlySeries]:
     try:
         body = response.json()
     except ValueError as exc:
-        raise PlannerError("weather_unavailable", WEATHER_MESSAGE) from exc
+        raise PlannerError("weather_unavailable") from exc
     if isinstance(body, dict) and body.get("error"):
-        raise PlannerError("weather_unavailable", WEATHER_MESSAGE)
+        raise PlannerError("weather_unavailable")
     if isinstance(body, dict):
         body = [body]
     return [_series(item) for item in body]
@@ -94,43 +108,45 @@ def _fetch_chunk(
     try:
         response = _request("POST", url, params=params, headers=headers)
     except requests.Timeout as exc:
-        raise PlannerError("upstream_timeout", "A data provider took too long to answer.") from exc
+        raise PlannerError("upstream_timeout") from exc
     except requests.RequestException as exc:
         if relay:
             try:
                 response = _request("POST", DIRECT_BASE + FORECAST_PATH, params=params, headers={})
             except requests.RequestException as retry_exc:
-                raise PlannerError("weather_unavailable", WEATHER_MESSAGE) from retry_exc
+                raise PlannerError("weather_unavailable") from retry_exc
         else:
-            raise PlannerError("weather_unavailable", WEATHER_MESSAGE) from exc
+            raise PlannerError("weather_unavailable") from exc
 
     if response.status_code == 429:
-        try:
-            retry = int(response.headers.get("Retry-After", "60"))
-        except (TypeError, ValueError):
-            retry = 60
-        if retry > 3:
-            raise PlannerError("weather_rate_limited", RATE_MESSAGE, retry)
+        retry = _retry_after_s(response)
+        if retry > WEATHER_RETRY_AFTER_MAX_WAIT_S:
+            raise PlannerError("weather_rate_limited", retry_after_s=retry)
+        # A short wait is cheaper for the driver than an error: wait and ask once more.
         time.sleep(retry)
         try:
             response = _request("POST", url, params=params, headers=headers)
         except requests.RequestException as exc:
-            raise PlannerError("weather_rate_limited", RATE_MESSAGE, retry) from exc
+            raise PlannerError("weather_rate_limited", retry_after_s=retry) from exc
+        if response.status_code == 429:
+            raise PlannerError("weather_rate_limited", retry_after_s=_retry_after_s(response))
 
-    if response.status_code in {403, 500, 502, 503, 504} and relay:
+    if response.status_code in RELAY_FAILURE_STATUSES and relay:
         try:
             response = _request("POST", DIRECT_BASE + FORECAST_PATH, params=params, headers={})
         except requests.RequestException as exc:
-            raise PlannerError("weather_unavailable", WEATHER_MESSAGE) from exc
+            raise PlannerError("weather_unavailable") from exc
 
     if response.status_code == 400:
-        if len(points) > 100:
+        # Open-Meteo rejected the POST: send the same parameters as a GET, which
+        # takes fewer points per request.
+        if len(points) > WEATHER_GET_CHUNK:
             values: list[HourlySeries] = []
-            for index in range(0, len(points), 100):
+            for index in range(0, len(points), WEATHER_GET_CHUNK):
                 values.extend(
                     _fetch_chunk(
                         base,
-                        points[index : index + 100],
+                        points[index : index + WEATHER_GET_CHUNK],
                         start,
                         end,
                         relay_key=relay_key,
@@ -140,10 +156,10 @@ def _fetch_chunk(
         try:
             response = _request("GET", url, params=params, headers=headers)
         except requests.RequestException as exc:
-            raise PlannerError("weather_unavailable", WEATHER_MESSAGE) from exc
+            raise PlannerError("weather_unavailable") from exc
 
     if response.status_code != 200:
-        raise PlannerError("weather_unavailable", WEATHER_MESSAGE)
+        raise PlannerError("weather_unavailable")
     return _decode(response)
 
 
@@ -173,7 +189,7 @@ def fetch_hourly(
         chunk = missing[offset : offset + WEATHER_CHUNK]
         series = _fetch_chunk(base, chunk, start, end, relay_key=key)
         if len(series) != len(chunk):
-            raise PlannerError("weather_unavailable", WEATHER_MESSAGE)
+            raise PlannerError("weather_unavailable")
         for point, value in zip(chunk, series, strict=True):
             cache.set(_point_key(point, start, end), value, WEATHER_CACHE_TTL_S)
             result[point] = value

@@ -19,10 +19,10 @@ import django  # noqa: E402
 django.setup()
 
 from planner.domain.models import Place, TripRequest  # noqa: E402
+from planner.serializers import heatmap_json, plan_json  # noqa: E402
 from planner.services.heatmap import heatmap  # noqa: E402
 from planner.services.plan_trip import plan_trip  # noqa: E402
 from planner.tests.fakes import fake_routes, fake_weather  # noqa: E402
-from planner.views import _plan_json  # noqa: E402
 
 NOW = datetime(2026, 12, 8, 20, tzinfo=UTC)
 OUT = ROOT / "frontend" / "e2e" / "fixtures"
@@ -45,13 +45,7 @@ def build() -> tuple[dict, dict]:
         request.load_lb,
         fetch_hourly=fake_weather,
     )
-    heatmap_payload = {
-        "start": forecast["start"].isoformat().replace("+00:00", "Z"),
-        "hours": forecast["hours"],
-        "times": [item.isoformat().replace("+00:00", "Z") for item in forecast["times"]],
-        "severity": forecast["severity"],
-    }
-    return _plan_json(plan), heatmap_payload
+    return plan_json(plan), heatmap_json(forecast)
 
 
 def main() -> None:

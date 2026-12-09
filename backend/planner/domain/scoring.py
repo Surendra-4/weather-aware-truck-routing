@@ -1,72 +1,94 @@
-"""Route segment and risk summary aggregation."""
+"""Miles by risk level, average risk, and the coloured segments drawn on the map."""
 
 from __future__ import annotations
 
-from .geo import cumulative_distances, position_at_distance, simplify_indices
-from .models import Checkpoint, RawRoute, RiskLevel, RouteSummary, Segment
+from bisect import bisect_left, bisect_right
+from collections.abc import Sequence
+
+from .constants import METERS_PER_MILE
+from .geo import Point, position_at_distance
+from .models import Checkpoint, RiskLevel, RouteSummary, Segment
 
 
-def summarize_checkpoints(
-    checkpoints: tuple[Checkpoint, ...] | list[Checkpoint], distance_mi: float
-) -> RouteSummary:
-    """Compute stretch-weighted risk totals and weather maxima."""
-    checkpoints = tuple(checkpoints)
+def stretches(checkpoints: Sequence[Checkpoint], distance_mi: float) -> list[tuple[float, float]]:
+    """Return the (start mile, end mile) of road each checkpoint stands for.
+
+    A checkpoint owns the road from halfway to the previous checkpoint to
+    halfway to the next one. The first stretch starts at mile 0 and the last
+    ends at the destination, so the stretches add up to the route's length.
+    """
+    result = []
+    last = len(checkpoints) - 1
+    for i, checkpoint in enumerate(checkpoints):
+        start = 0.0 if i == 0 else (checkpoints[i - 1].mile + checkpoint.mile) / 2
+        end = distance_mi if i == last else (checkpoint.mile + checkpoints[i + 1].mile) / 2
+        result.append((start, max(start, end)))
+    return result
+
+
+def summarize_checkpoints(checkpoints: Sequence[Checkpoint], distance_mi: float) -> RouteSummary:
+    """Return miles by level, average risk, worst level and the largest weather values.
+
+    Average risk is the level score (0 for Low to 4 for No Travel) weighted by
+    the miles each checkpoint stands for.
+    """
     miles = {level.value: 0.0 for level in RiskLevel}
     weighted = 0.0
-    for i, checkpoint in enumerate(checkpoints):
-        start = 0 if i == 0 else (checkpoints[i - 1].mile + checkpoint.mile) / 2
-        end = (
-            distance_mi
-            if i == len(checkpoints) - 1
-            else (checkpoint.mile + checkpoints[i + 1].mile) / 2
-        )
-        stretch = max(0.0, end - start)
-        miles[checkpoint.risk.level.value] += stretch
-        weighted += checkpoint.risk.level.score * stretch
+    for checkpoint, (start, end) in zip(
+        checkpoints, stretches(checkpoints, distance_mi), strict=True
+    ):
+        miles[checkpoint.risk.level.value] += end - start
+        weighted += checkpoint.risk.level.score * (end - start)
     return RouteSummary(
         miles_by_level=miles,
-        average_risk=weighted / distance_mi if distance_mi else 0,
+        average_risk=weighted / distance_mi if distance_mi else 0.0,
         worst_level=max((c.risk.level for c in checkpoints), default=RiskLevel.LOW),
-        max_wind_mph=max((c.weather.wind_mph for c in checkpoints), default=0),
-        max_gust_mph=max((c.weather.gust_mph for c in checkpoints), default=0),
-        max_rain_in_hr=max((c.weather.rain_in_hr for c in checkpoints), default=0),
-        max_snow_in_hr=max((c.weather.snow_in_hr for c in checkpoints), default=0),
+        max_wind_mph=max((c.weather.wind_mph for c in checkpoints), default=0.0),
+        max_gust_mph=max((c.weather.gust_mph for c in checkpoints), default=0.0),
+        max_rain_in_hr=max((c.weather.rain_in_hr for c in checkpoints), default=0.0),
+        max_snow_in_hr=max((c.weather.snow_in_hr for c in checkpoints), default=0.0),
     )
 
 
 def build_segments(
-    route: RawRoute, checkpoints: tuple[Checkpoint, ...], distance_mi: float
+    points: Sequence[Point],
+    cumulative: Sequence[float],
+    length_m: float,
+    kept: Sequence[int],
+    checkpoints: Sequence[Checkpoint],
+    distance_mi: float,
 ) -> tuple[Segment, ...]:
-    """Merge checkpoint stretches into level-coloured geometry segments."""
-    cumulative = cumulative_distances(route.points)
-    scale = route.length_m / cumulative[-1] if cumulative[-1] else 1
-    kept = simplify_indices(list(route.points), 20)
-    simplified_miles = [cumulative[i] * scale / 1609.344 for i in kept]
-    segments: list[Segment] = []
-    for i, checkpoint in enumerate(checkpoints):
-        start = 0 if i == 0 else (checkpoints[i - 1].mile + checkpoint.mile) / 2
-        end = (
-            distance_mi
-            if i == len(checkpoints) - 1
-            else (checkpoint.mile + checkpoints[i + 1].mile) / 2
-        )
+    """Return the route as coloured segments, one per run of equal risk level.
+
+    ``kept`` holds the indices of the simplified geometry. A segment's line is
+    the exact position at its start mile, the simplified points that lie
+    strictly inside it, and the exact position at its end mile. Neighbouring
+    segments therefore share their boundary point and join without a gap.
+    """
+    measured = cumulative[-1]
+    scale = measured / length_m if length_m and measured else 1.0
+    to_miles = 1 / (METERS_PER_MILE * scale) if scale else 0.0
+    kept_miles = [cumulative[i] * to_miles for i in kept]
+
+    def at_mile(mile: float) -> tuple[float, float]:
+        lat, lon = position_at_distance(points, cumulative, mile * METERS_PER_MILE * scale)
+        return lon, lat
+
+    # Merge neighbouring stretches that share a level.
+    runs: list[tuple[RiskLevel, float, float]] = []
+    for checkpoint, (start, end) in zip(
+        checkpoints, stretches(checkpoints, distance_mi), strict=True
+    ):
         level = checkpoint.risk.level
-        coords = [position_at_distance(route.points, cumulative, start * 1609.344 / scale)]
-        coords.extend(
-            route.points[index]
-            for index, mile in zip(kept, simplified_miles, strict=False)
-            if start < mile < end
-        )
-        coords.append(position_at_distance(route.points, cumulative, end * 1609.344 / scale))
-        as_lon_lat = tuple((lon, lat) for lat, lon in coords)
-        if segments and segments[-1].level == level:
-            previous = segments[-1]
-            segments[-1] = Segment(
-                level, previous.from_mi, end, previous.coordinates[:-1] + as_lon_lat
-            )
+        if runs and runs[-1][0] == level:
+            runs[-1] = (level, runs[-1][1], end)
         else:
-            segments.append(Segment(level, start, end, as_lon_lat))
+            runs.append((level, start, end))
+
+    segments = []
+    for level, start, end in runs:
+        first = bisect_right(kept_miles, start)
+        last = bisect_left(kept_miles, end)
+        inside = [(points[i][1], points[i][0]) for i in kept[first:last]]
+        segments.append(Segment(level, start, end, (at_mile(start), *inside, at_mile(end))))
     return tuple(segments)
-
-
-score_route = summarize_checkpoints

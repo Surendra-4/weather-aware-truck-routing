@@ -45,11 +45,14 @@ def test_checkpoint_spacing_interval_and_eta():
     assert checkpoint_miles(100, 25) == [0, 25, 50, 75, 100]
     assert checkpoint_miles(60, 25) == [0, 25, 50, 60]
     assert checkpoint_miles(8, 10) == [0, 8]
-    assert choose_interval(1_000, 10) == 10
-    assert choose_interval(1_500, 10) == 25
-    assert choose_interval(3_500, 25) == 50
+    # Three routes of the same length share 360 intervals, 120 each.
+    assert choose_interval([1_000] * 3, 10) == 10
+    assert choose_interval([1_500] * 3, 10) == 25
+    assert choose_interval([3_500] * 3, 25) == 50
     with pytest.raises(RouteTooLongError):
-        choose_interval(6_500, 50)
+        choose_interval([6_500] * 3, 50)
+    # The real Chicago to Denver options: 352 intervals at 10 miles, so 10 is kept.
+    assert choose_interval([1_007.2, 1_166.8, 1_339.9], 10) == 10
     progress = ((0, 0), (miles_to_meters(60), 7200), (miles_to_meters(120), 10800))
     assert eta_offset_s(progress, 30) == 3600
     assert eta_offset_s(progress, 90) == 9000
@@ -82,8 +85,11 @@ def test_recommendation_prefers_severe_then_high_then_time():
     ranked, recommendation = recommend(routes)
     assert recommendation.route_id == "B"
     assert recommendation.decided_by == "severe_miles"
-    assert ranked[0].recommended is True
-    assert [route.rank for route in ranked] == [1, 2]
+    # Routes come back in their original order, with their ranks filled in.
+    assert [(route.id, route.rank, route.recommended) for route in ranked] == [
+        ("A", 2, False),
+        ("B", 1, True),
+    ]
 
 
 def test_recommendation_time_breaks_average_risk_ties():

@@ -1,58 +1,97 @@
-"""Build a bounded Web Mercator grid around route corridors."""
+"""The grid of heatmap cells that covers the corridor around a plan's routes."""
 
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
-from .constants import HEATMAP_BUFFER_MI, HEATMAP_MAX_CELLS, METERS_PER_MILE
-from .geo import mercator_forward, mercator_inverse, simplify_indices
+from .constants import (
+    HEATMAP_BUFFER_MI,
+    HEATMAP_CELL_GROWTH,
+    HEATMAP_MAX_CELLS,
+    HEATMAP_START_CELL_M,
+    METERS_PER_MILE,
+)
+from .geo import WEB_MERCATOR_RADIUS_M, Point, mercator_forward, mercator_inverse
+
+_BUFFER_GROUND_M = HEATMAP_BUFFER_MI * METERS_PER_MILE
 
 
-def corridor_grid(routes_points, start, hours: int = 48):
-    """Return heatmap cells covering all route geometries."""
-    size = 8_000.0
-    projected_routes = [
-        [mercator_forward(lat, lon) for lat, lon in points] for points in routes_points
-    ]
-    while True:
-        cells = set()
-        for route in projected_routes:
-            if len(route) > 100:
-                geographic = [mercator_inverse(x, y) for x, y in route]
-                keep = simplify_indices(geographic, size / 4)
-                route = [route[index] for index in keep]
-            for a, b in zip(route, route[1:], strict=False):
-                distance = math.hypot(b[0] - a[0], b[1] - a[1])
-                count = max(1, math.ceil(distance / (size / 2)))
-                for step in range(count + 1):
-                    fraction = step / count
-                    x = a[0] + (b[0] - a[0]) * fraction
-                    y = a[1] + (b[1] - a[1]) * fraction
-                    lat, _ = mercator_inverse(x, y)
-                    buffer = max(
-                        HEATMAP_BUFFER_MI
-                        * METERS_PER_MILE
-                        / max(0.01, math.cos(math.radians(lat))),
-                        size,
-                    )
-                    ix, iy = math.floor(x / size), math.floor(y / size)
-                    radius = math.ceil(buffer / size) + 1
-                    for dx in range(-radius, radius + 1):
-                        for dy in range(-radius, radius + 1):
-                            cx, cy = (ix + dx + 0.5) * size, (iy + dy + 0.5) * size
-                            if math.hypot(cx - x, cy - y) <= buffer:
-                                cells.add((ix + dx, iy + dy))
-        if len(cells) <= HEATMAP_MAX_CELLS:
-            break
-        size *= 1.2
-    points = []
-    for ix, iy in sorted(cells, key=lambda item: (item[1], item[0])):
-        points.append(
-            tuple(
-                round(value, 3) for value in mercator_inverse((ix + 0.5) * size, (iy + 0.5) * size)
-            )
+def _samples(line: Sequence[tuple[float, float]], spacing: float):
+    """Yield points along a projected line, no more than ``spacing`` apart along it."""
+    if not line:
+        return
+    yield line[0]
+    since_last = 0.0
+    for (x1, y1), (x2, y2) in zip(line, line[1:], strict=False):
+        length = math.hypot(x2 - x1, y2 - y1)
+        walked = 0.0
+        while since_last + (length - walked) >= spacing:
+            walked += spacing - since_last
+            share = walked / length
+            yield x1 + (x2 - x1) * share, y1 + (y2 - y1) * share
+            since_last = 0.0
+        since_last += length - walked
+    if since_last > 0:
+        yield line[-1]
+
+
+def _cells(lines: Sequence[Sequence[tuple[float, float]]], size: float) -> list[tuple[int, int]]:
+    """Return the (column, row) of every cell whose centre is within the buffer of a route.
+
+    Cell (ix, iy) covers x from ix*size to (ix+1)*size, and likewise for y. The
+    buffer is 30 ground miles, which in Web Mercator metres grows with latitude
+    by 1 / cos(latitude) = cosh(y / R), and is never smaller than one cell, so
+    the cell under a sample is always included.
+
+    For each sample the covered cells are found a row at a time as one run of
+    columns, and the runs are merged per row at the end.
+    """
+    runs: dict[int, list[tuple[int, int]]] = {}
+    for line in lines:
+        for x, y in _samples(line, size / 2):
+            reach = max(_BUFFER_GROUND_M * math.cosh(y / WEB_MERCATOR_RADIUS_M), size)
+            first_row = math.ceil((y - reach) / size - 0.5)
+            last_row = math.floor((y + reach) / size - 0.5)
+            for row in range(first_row, last_row + 1):
+                dy = (row + 0.5) * size - y
+                half = math.sqrt(max(0.0, reach * reach - dy * dy))
+                first = math.ceil((x - half) / size - 0.5)
+                last = math.floor((x + half) / size - 0.5)
+                if first <= last:
+                    runs.setdefault(row, []).append((first, last))
+
+    cells = []
+    for row in sorted(runs):
+        end = None
+        for first, last in sorted(runs[row]):
+            start = first if end is None else max(first, end + 1)
+            cells.extend((column, row) for column in range(start, last + 1))
+            end = last if end is None else max(end, last)
+    return cells
+
+
+def corridor_grid(
+    routes_points: Sequence[Sequence[Point]], max_cells: int = HEATMAP_MAX_CELLS
+) -> tuple[float, tuple[Point, ...]]:
+    """Return the cell size in Web Mercator metres and the centre of every cell.
+
+    The grid is square in Web Mercator, so cells look the same size on the map
+    at every latitude. The cell size starts at 8 km and grows by a fifth until
+    the corridor needs no more than ``max_cells`` cells. Centres are returned as
+    (latitude, longitude) rounded to 3 decimals, ordered south to north and
+    then west to east.
+    """
+    lines = [[mercator_forward(lat, lon) for lat, lon in points] for points in routes_points]
+    size = float(HEATMAP_START_CELL_M)
+    cells = _cells(lines, size)
+    while len(cells) > max_cells:
+        size *= HEATMAP_CELL_GROWTH
+        cells = _cells(lines, size)
+    centres = tuple(
+        tuple(
+            round(value, 3) for value in mercator_inverse((column + 0.5) * size, (row + 0.5) * size)
         )
-    return {"start": start, "hours": hours, "cell_size_m": size, "points": tuple(points)}
-
-
-build_corridor_grid = corridor_grid
+        for column, row in cells
+    )
+    return size, centres
