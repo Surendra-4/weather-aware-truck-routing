@@ -8,7 +8,13 @@ import {
   placeCollection,
   setByText,
 } from './checkpointLayers'
-import { badgeCheckpoint, routeCollection, selectedFilter, unselectedFilter } from './routeLayers'
+import {
+  badgeCheckpoint,
+  badgeKeepouts,
+  routeCollection,
+  selectedFilter,
+  unselectedFilter,
+} from './routeLayers'
 
 // Importing the fixture as a TripPlan also checks that it still matches the API types.
 const fixture = plan as unknown as TripPlan
@@ -39,6 +45,15 @@ describe('route features', () => {
   it('puts each badge at the checkpoint nearest its share of the route', () => {
     // Route B is 110 miles; its badge sits nearest the halfway point, mile 55.
     expect(badgeCheckpoint(routeB).mile).toBe(50)
+  })
+
+  it("holds each badge's place among the map labels, as wide as the badge is shown", () => {
+    const at = badgeCheckpoint(routeB)
+    const [wide] = badgeKeepouts([routeB], false).features
+    expect(wide.geometry.coordinates).toEqual([at.lon, at.lat])
+    expect(wide.properties.text).toContain('2 h 12 min · 110 mi')
+    // Where the page shows only the letter, only the letter's width is held.
+    expect(badgeKeepouts([routeB], true).features[0].properties.text).toBe('B')
   })
 })
 
