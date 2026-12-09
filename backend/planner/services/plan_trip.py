@@ -27,6 +27,7 @@ from planner.domain.corridor import corridor_grid
 from planner.domain.geo import Point, bbox, cumulative_distances, simplify_to_limit
 from planner.domain.models import (
     Checkpoint,
+    FetchHourly,
     HeatmapGrid,
     HourlySeries,
     PlanTimings,
@@ -35,6 +36,7 @@ from planner.domain.models import (
     Sampling,
     TripPlan,
     TripRequest,
+    forecast_at,
 )
 from planner.domain.recommend import recommend
 from planner.domain.risk import classify_weather
@@ -43,12 +45,6 @@ from planner.domain.units import meters_to_miles
 from planner.errors import PlannerError
 
 FetchRoutes = Callable[..., list[RawRoute]]
-FetchHourly = Callable[[list[Point], datetime, datetime], dict[Point, HourlySeries]]
-
-
-def weather_key(point: Point) -> Point:
-    """Return the key a point's forecast is stored under: its position to 3 decimals."""
-    return round(point[0], 3), round(point[1], 3)
 
 
 @dataclass(frozen=True)
@@ -92,11 +88,8 @@ def _route_plan(
     for index, (mile, position, eta) in enumerate(
         zip(sampled.miles, sampled.positions, sampled.etas, strict=True)
     ):
-        series = weather.get(weather_key(position))
-        if series is None:
-            raise PlannerError("weather_unavailable")
         # The forecast hour that contains the ETA is the one stamped at its end.
-        sample = series.sample_at(round_up_hour(eta))
+        sample = forecast_at(weather, position).sample_at(round_up_hour(eta))
         risk = classify_weather(
             sample.wind_mph, sample.gust_mph, sample.rain_in_hr, sample.snow_in_hr, trip.load_lb
         )
@@ -115,7 +108,7 @@ def _route_plan(
         bbox=bbox(simplified),
         checkpoints=tuple(checkpoints),
         segments=build_segments(
-            route.points, sampled.cumulative, route.length_m, kept, checkpoints, sampled.distance_mi
+            route.points, sampled.cumulative, route.length_m, kept, checkpoints
         ),
         summary=summarize_checkpoints(checkpoints, sampled.distance_mi),
     )

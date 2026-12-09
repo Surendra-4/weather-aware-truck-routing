@@ -7,6 +7,7 @@ seconds. Timestamps are UTC ISO-8601 ending in "Z" with whole seconds.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -19,10 +20,8 @@ from planner.domain.constants import (
     HEATMAP_START_PAST_GRACE_H,
     LABEL_MAX_CHARS,
     MAX_DEPART_AHEAD_DAYS,
-    MAX_GROSS_LB,
     MAX_LOAD_LB,
     SAME_LOCATION_MI,
-    TRUCK_TARE_LB,
 )
 from planner.domain.geo import haversine_m
 from planner.domain.models import (
@@ -35,7 +34,7 @@ from planner.domain.models import (
     TripPlan,
     TripRequest,
 )
-from planner.domain.units import miles_to_meters
+from planner.domain.units import gross_weight_lb, miles_to_meters
 from planner.errors import PlannerError
 
 DEPARTURE_PASSED_WARNING = "The departure time had passed, so the trip is planned from now."
@@ -188,7 +187,7 @@ def _checkpoint_json(checkpoint: Checkpoint) -> dict:
         "weather": {
             "wind_mph": round(weather.wind_mph, 1),
             "gust_mph": round(weather.gust_mph, 1),
-            "effective_wind_mph": round(max(weather.wind_mph, weather.gust_mph), 1),
+            "effective_wind_mph": round(weather.effective_wind_mph, 1),
             "rain_in_hr": round(weather.rain_in_hr, 3),
             "snow_in_hr": round(weather.snow_in_hr, 3),
         },
@@ -259,7 +258,7 @@ def plan_json(plan: TripPlan) -> dict:
             "destination": _place_json(trip.destination),
             "depart_at": iso(trip.depart_at),
             "load_lb": trip.load_lb,
-            "gross_weight_lb": min(trip.load_lb + TRUCK_TARE_LB, MAX_GROSS_LB),
+            "gross_weight_lb": gross_weight_lb(trip.load_lb),
         },
         "sampling": {
             "requested_interval_mi": sampling.requested_interval_mi,
@@ -292,4 +291,13 @@ def heatmap_json(result: HeatmapSeverity) -> dict:
         "hours": result.hours,
         "times": [iso(time) for time in result.times],
         "severity": [list(row) for row in result.severity],
+    }
+
+
+def suggest_json(query: str, source: str, places: Sequence[Place]) -> dict:
+    """Return the body of a successful ``GET /api/geocode/suggest`` response."""
+    return {
+        "query": query,
+        "source": source,
+        "results": [_place_json(place) for place in places],
     }

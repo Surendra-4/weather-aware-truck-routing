@@ -13,7 +13,6 @@ import os
 import sys
 import time
 from datetime import UTC, datetime, timedelta
-from typing import Any
 from urllib.parse import quote
 
 import requests
@@ -22,7 +21,6 @@ TOMTOM = "https://api.tomtom.com"
 OPEN_METEO = "https://api.open-meteo.com"
 PHOTON = "https://photon.komoot.io/api/"
 STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
-DEFAULT_TIMEOUT = 20
 
 
 def _env(name: str) -> str:
@@ -33,19 +31,8 @@ def _hour(value: datetime) -> str:
     return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M")
 
 
-def _summary(name: str, ok: bool, details: str) -> bool:
+def _summary(name: str, ok: bool, details: str) -> None:
     print(f"{name}: {'PASS' if ok else 'FAIL'} ({details})")
-    return ok
-
-
-def _get(url: str, *, timeout: float = DEFAULT_TIMEOUT, **kwargs: Any) -> requests.Response:
-    # Keep request failures out of output. requests may include a URL in its
-    # exception string, and TomTom URLs contain the API key in query params.
-    return requests.get(url, timeout=timeout, **kwargs)
-
-
-def _post(url: str, *, timeout: float = DEFAULT_TIMEOUT, **kwargs: Any) -> requests.Response:
-    return requests.post(url, timeout=timeout, **kwargs)
 
 
 def check_tomtom_route(*, long_route: bool = False) -> tuple[bool, str]:
@@ -73,17 +60,17 @@ def check_tomtom_route(*, long_route: bool = False) -> tuple[bool, str]:
     ]
     started = time.monotonic()
     try:
-        response = _get(
+        response = requests.get(
             f"{TOMTOM}/routing/1/calculateRoute/{path}/json",
             timeout=30,
             params=params,
         )
         body = response.json()
     except (requests.RequestException, ValueError):
-        return (
-            False if not long_route else True,
-            f"status=error, seconds={time.monotonic() - started:.1f}",
-        )
+        # Here and in every check below, a failed request is reported without
+        # its exception: the exception's text can hold the URL, and a TomTom
+        # URL carries the API key.
+        return long_route, f"status=error, seconds={time.monotonic() - started:.1f}"
     elapsed = time.monotonic() - started
     routes = body.get("routes", []) if isinstance(body, dict) else []
     if long_route:
@@ -102,7 +89,7 @@ def check_photon() -> tuple[bool, str]:
     params = {"q": "chica", "limit": 6, "lang": "en", "bbox": "-168,14,-52,72"}
     started = time.monotonic()
     try:
-        response = _get(
+        response = requests.get(
             PHOTON,
             timeout=3,
             params=params,
@@ -134,7 +121,7 @@ def check_geocode() -> tuple[bool, str]:
         return False, "TOMTOM_API_KEY is missing"
     started = time.monotonic()
     try:
-        response = _get(
+        response = requests.get(
             f"{TOMTOM}/search/2/geocode/{quote('Denver, CO', safe='')}.json",
             timeout=5,
             params={"key": key, "limit": 5, "countrySet": "US,CA,MX"},
@@ -169,7 +156,7 @@ def check_open_meteo() -> tuple[bool, str]:
         "end_hour": _hour(now + timedelta(hours=6)),
     }
     try:
-        response = _post(f"{OPEN_METEO}/v1/forecast", timeout=20, data=params)
+        response = requests.post(f"{OPEN_METEO}/v1/forecast", timeout=20, data=params)
         body = response.json()
     except (requests.RequestException, ValueError):
         return False, "request failed"
@@ -199,7 +186,7 @@ def check_open_meteo() -> tuple[bool, str]:
 def check_basemap() -> tuple[bool, str]:
     started = time.monotonic()
     try:
-        response = _get(STYLE_URL, timeout=10)
+        response = requests.get(STYLE_URL, timeout=10)
         body = response.json()
     except (requests.RequestException, ValueError):
         return False, "request failed"
@@ -229,8 +216,8 @@ def check_relay() -> tuple[bool, str]:
     if not relay or not key:
         return False, "RELAY_URL and WEATHER_RELAY_KEY are required"
     try:
-        health = _get(f"{relay}/health", timeout=10)
-        no_key = _get(
+        health = requests.get(f"{relay}/health", timeout=10)
+        no_key = requests.get(
             f"{relay}/v1/forecast",
             timeout=20,
             params={"latitude": "0", "longitude": "0"},
@@ -245,7 +232,7 @@ def check_relay() -> tuple[bool, str]:
             "start_hour": _hour(now),
             "end_hour": _hour(now + timedelta(hours=1)),
         }
-        forecast = _post(
+        forecast = requests.post(
             f"{relay}/v1/forecast",
             timeout=20,
             data=params,

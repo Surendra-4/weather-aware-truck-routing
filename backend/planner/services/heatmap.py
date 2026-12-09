@@ -8,10 +8,8 @@ from datetime import datetime, timedelta
 from planner.clients import open_meteo
 from planner.domain.constants import HEATMAP_HOURS
 from planner.domain.geo import Point
-from planner.domain.models import HeatmapSeverity
+from planner.domain.models import FetchHourly, HeatmapSeverity, forecast_at
 from planner.domain.risk import heatmap_severity
-from planner.errors import PlannerError
-from planner.services.plan_trip import FetchHourly, weather_key
 
 
 def heatmap(
@@ -26,8 +24,6 @@ def heatmap(
     weather = fetch_hourly(list(points), times[0], times[-1])
     rows = []
     for point in points:
-        series = weather.get(weather_key(point))
-        if series is None:
-            raise PlannerError("weather_unavailable")
+        series = forecast_at(weather, point)
         rows.append(tuple(heatmap_severity(*series.raw_at(hour), load_lb) for hour in times))
     return HeatmapSeverity(start=start, hours=HEATMAP_HOURS, times=times, severity=tuple(rows))

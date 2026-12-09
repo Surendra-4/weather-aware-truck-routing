@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import requests
 
-from planner.domain.constants import SUGGEST_LIMIT
+from planner.domain.constants import SUGGEST_COUNTRIES, SUGGEST_LIMIT
 from planner.domain.models import Place
 from planner.errors import PlannerError
 
@@ -13,7 +13,6 @@ TIMEOUT_S = 3
 HEADERS = {"User-Agent": "truck-routing-demo/1.0"}
 # West, south, east, north: North America.
 BBOX = "-168,14,-52,72"
-COUNTRIES = {"US", "CA", "MX"}
 
 
 def _label(properties: dict) -> str:
@@ -47,7 +46,7 @@ def suggest(query: str) -> list[Place]:
     for feature in features:
         properties = feature.get("properties") or {}
         country = str(properties.get("countrycode") or "").upper()
-        if country and country not in COUNTRIES:
+        if country and country not in SUGGEST_COUNTRIES:
             continue
         label = _label(properties)
         coordinates = (feature.get("geometry") or {}).get("coordinates") or []

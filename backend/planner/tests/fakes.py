@@ -1,11 +1,31 @@
-"""Deterministic provider fakes used by local and browser fixtures."""
+"""Deterministic provider fakes for the tests and the browser fixtures, and small test helpers."""
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
+from pathlib import Path
 
-from planner.domain.models import HourlySeries, Place, RawRoute
+from planner.domain.models import HourlySeries, Place, RawRoute, weather_key
 from planner.domain.units import miles_to_meters
+
+FIXTURES = Path(__file__).parent / "fixtures"
+# A made-up TomTom key. Tests use it in place of the real one from ``.env``.
+TOMTOM_KEY = "tt-test-key-0123456789abcdef"
+
+
+def load_fixture(name: str):
+    """Return a hand-made provider answer from ``fixtures/`` as parsed JSON."""
+    return json.loads((FIXTURES / name).read_text())
+
+
+def raising(error: Exception):
+    """Return a stand-in for a service or provider that raises ``error`` when called."""
+
+    def call(*args, **kwargs):
+        raise error
+
+    return call
 
 
 def fake_routes(origin: Place, destination: Place, depart_at: datetime, load_lb: int, *, now=None):
@@ -47,7 +67,7 @@ def fake_weather(points, start: datetime, end: datetime):
     for lat, lon in points:
         in_band = 0.4 < lat < 0.6 and 0.4 < lon < 0.6
         wind = tuple(40.0 if in_band else 12.0 + 2.0 * (index % 4) for index in range(hours))
-        result[(round(lat, 3), round(lon, 3))] = HourlySeries(
+        result[weather_key((lat, lon))] = HourlySeries(
             times=times,
             wind_mph=wind,
             gust_mph=tuple(value + 2 for value in wind),

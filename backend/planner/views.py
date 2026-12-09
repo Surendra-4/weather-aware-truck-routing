@@ -8,6 +8,7 @@ from dataclasses import replace
 from django.http import JsonResponse
 from django.utils import timezone
 from rest_framework import exceptions as drf_exceptions
+from rest_framework.negotiation import BaseContentNegotiation
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -18,6 +19,7 @@ from planner.serializers import (
     heatmap_json,
     iso,
     plan_json,
+    suggest_json,
     validate_heatmap,
     validate_plan,
 )
@@ -29,8 +31,20 @@ from planner.throttles import HeatmapThrottle, PlanThrottle, SuggestThrottle
 logger = logging.getLogger(__name__)
 
 
+class JSONOnlyNegotiation(BaseContentNegotiation):
+    """Answer in JSON whatever the client's ``Accept`` header or ``format`` parameter says."""
+
+    def select_parser(self, request, parsers):
+        return parsers[0]
+
+    def select_renderer(self, request, renderers, format_suffix=None):
+        return renderers[0], renderers[0].media_type
+
+
 class PlannerAPIView(APIView):
     """Base view that answers every failure with the documented error envelope."""
+
+    content_negotiation_class = JSONOnlyNegotiation
 
     def handle_exception(self, exc):
         if isinstance(exc, PlannerError):
@@ -40,12 +54,6 @@ class PlannerAPIView(APIView):
             return error_response(PlannerError("rate_limited", retry_after_s=max(1, wait)))
         if isinstance(exc, drf_exceptions.MethodNotAllowed):
             return error_response(PlannerError("method_not_allowed"))
-        if isinstance(exc, drf_exceptions.NotFound):
-            return error_response(PlannerError("not_found"))
-        if isinstance(exc, (drf_exceptions.ParseError, drf_exceptions.UnsupportedMediaType)):
-            return error_response(
-                PlannerError("invalid_request", details={"request": "Enter valid JSON."})
-            )
         # Anything else is a bug. Log it with its traceback; the client learns nothing of it.
         logger.exception("Unhandled error in %s", type(self).__name__, exc_info=exc)
         return error_response(PlannerError("internal_error"))
@@ -69,12 +77,11 @@ class PlanView(PlannerAPIView):
         plan = plan_trip(trip, now=now)
         plan = replace(plan, warnings=(*warnings, *plan.warnings))
         response = Response(plan_json(plan))
-        if plan.timings:
-            timings = plan.timings
-            response["Server-Timing"] = (
-                f"routes;dur={timings.routes_ms:.0f}, weather;dur={timings.weather_ms:.0f}, "
-                f"compute;dur={timings.compute_ms:.0f}"
-            )
+        timings = plan.timings
+        response["Server-Timing"] = (
+            f"routes;dur={timings.routes_ms:.0f}, weather;dur={timings.weather_ms:.0f}, "
+            f"compute;dur={timings.compute_ms:.0f}"
+        )
         return response
 
 
@@ -103,14 +110,10 @@ class SuggestView(PlannerAPIView):
                 },
             )
         source, places = geocode.suggest(query)
-        results = [
-            {"label": place.label, "lat": round(place.lat, 5), "lon": round(place.lon, 5)}
-            for place in places
-        ]
-        return Response({"query": query, "source": source, "results": results})
+        return Response(suggest_json(query, source, places))
 
 
-def not_found(request, exception=None) -> JsonResponse:
+def not_found(request) -> JsonResponse:
     """Answer an unknown path with the error envelope."""
     return error_response(PlannerError("not_found"))
 

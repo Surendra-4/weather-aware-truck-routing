@@ -7,13 +7,20 @@ from types import SimpleNamespace
 import pytest
 
 from planner.domain.constants import HEATMAP_MAX_CELLS
-from planner.domain.models import HourlySeries, Place, RawRoute, RiskLevel, TripRequest
+from planner.domain.models import (
+    HourlySeries,
+    Place,
+    RawRoute,
+    RiskLevel,
+    TripRequest,
+    weather_key,
+)
 from planner.domain.units import miles_to_meters
 from planner.errors import PlannerError
 from planner.serializers import sampling_reason
 from planner.services import plan_trip as plan_trip_module
 from planner.services.plan_trip import plan_trip
-from planner.tests.fakes import fake_routes, fake_weather
+from planner.tests.fakes import fake_routes, fake_weather, raising
 
 NOW = datetime(2026, 12, 8, 20, tzinfo=UTC)
 HOUR = timedelta(hours=1)
@@ -61,13 +68,13 @@ def _series(start: datetime, end: datetime, wind) -> HourlySeries:
 def _calm(points, start, end):
     """Fake weather: a steady 10 mph everywhere."""
     series = _series(start, end, lambda index: 10.0)
-    return {(round(lat, 3), round(lon, 3)): series for lat, lon in points}
+    return {weather_key(point): series for point in points}
 
 
 def _hour_stamped(points, start, end):
     """Fake weather whose wind speed is the number of hours since the window's first hour."""
     series = _series(start, end, float)
-    return {(round(lat, 3), round(lon, 3)): series for lat, lon in points}
+    return {weather_key(point): series for point in points}
 
 
 class _Recorded:
@@ -80,13 +87,6 @@ class _Recorded:
     def __call__(self, points, start, end):
         self.calls.append((list(points), start, end))
         return self.source(points, start, end)
-
-
-def _raises(error: Exception):
-    def provider(*args, **kwargs):
-        raise error
-
-    return provider
 
 
 # ---- a whole plan, worked out by hand ----
@@ -384,7 +384,7 @@ def test_a_routing_error_is_raised_unchanged_and_no_weather_is_fetched(error):
     weather = _Recorded(fake_weather)
 
     with pytest.raises(PlannerError) as raised:
-        _plan(routes=_raises(error), weather=weather)
+        _plan(routes=raising(error), weather=weather)
 
     assert raised.value is error
     assert weather.calls == []
@@ -401,7 +401,7 @@ def test_a_routing_error_is_raised_unchanged_and_no_weather_is_fetched(error):
 )
 def test_a_weather_error_is_raised_unchanged(error):
     with pytest.raises(PlannerError) as raised:
-        _plan(weather=_raises(error))
+        _plan(weather=raising(error))
 
     assert raised.value is error
 
@@ -441,7 +441,7 @@ def test_a_forecast_without_any_wind_value_fails_the_whole_plan():
         times = tuple(start + HOUR * index for index in range(hours))
         nothing, calm = (None,) * hours, (0.0,) * hours
         series = HourlySeries(times, nothing, nothing, calm, calm)
-        return {(round(lat, 3), round(lon, 3)): series for lat, lon in points}
+        return {weather_key(point): series for point in points}
 
     with pytest.raises(PlannerError) as raised:
         _plan(weather=windless)

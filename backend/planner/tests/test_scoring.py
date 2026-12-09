@@ -46,7 +46,6 @@ def _segments(levels, miles, distance_mi, *, kept=None, steps=10):
         miles_to_meters(distance_mi),
         kept,
         _checkpoints(miles, levels),
-        distance_mi,
     )
 
 

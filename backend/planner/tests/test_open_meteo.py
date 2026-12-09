@@ -2,7 +2,6 @@
 
 import json
 from datetime import UTC, datetime, timedelta, timezone
-from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qsl, urlsplit
 
@@ -11,8 +10,11 @@ import requests
 import responses
 
 from planner.clients import open_meteo
-from planner.domain.models import HourlySeries, WeatherSample
+from planner.domain.models import HourlySeries, WeatherSample, weather_key
 from planner.errors import PlannerError
+from planner.tests.fakes import load_fixture
+
+pytestmark = pytest.mark.usefixtures("api")
 
 DIRECT_URL = "https://api.open-meteo.com/v1/forecast"
 RELAY_BASE = "https://truck-weather-relay.example.workers.dev"
@@ -22,7 +24,6 @@ START = datetime(2026, 12, 8, 20, tzinfo=UTC)
 END = datetime(2026, 12, 8, 23, tzinfo=UTC)
 CHICAGO = (41.8756, -87.6244)
 DENVER = (39.7392, -104.9849)
-FIXTURES = Path(__file__).parent / "fixtures"
 
 
 @pytest.fixture(autouse=True)
@@ -32,19 +33,19 @@ def environment(monkeypatch):
     monkeypatch.delenv("WEATHER_RELAY_KEY", raising=False)
 
 
+@pytest.fixture
+def relay(monkeypatch):
+    """Send the client through the relay, as the deployed site does."""
+    monkeypatch.setenv("OPEN_METEO_BASE_URL", RELAY_BASE)
+    monkeypatch.setenv("WEATHER_RELAY_KEY", RELAY_KEY)
+
+
 @pytest.fixture(autouse=True)
 def slept(monkeypatch):
     """Replace the client's ``time.sleep`` and return the list of waits it was asked for."""
     waits: list[float] = []
     monkeypatch.setattr(open_meteo, "time", SimpleNamespace(sleep=waits.append))
     return waits
-
-
-@pytest.fixture(autouse=True)
-def api():
-    """Mock every HTTP call. A request nothing was registered for cannot reach a provider."""
-    with responses.RequestsMock(assert_all_requests_are_fired=False) as mock:
-        yield mock
 
 
 def _fields(request) -> dict[str, str]:
@@ -99,7 +100,7 @@ def _grid(count: int) -> list[tuple[float, float]]:
 
 
 def _rounded(points) -> list[tuple[float, float]]:
-    return [(round(lat, 3), round(lon, 3)) for lat, lon in points]
+    return [weather_key(point) for point in points]
 
 
 def _urls(api) -> list[tuple[str, str]]:
@@ -173,7 +174,7 @@ def test_a_single_object_answer_is_handled(api):
 
 
 def _fixture_points() -> list[dict]:
-    return json.loads((FIXTURES / "open_meteo_two_points.json").read_text())
+    return load_fixture("open_meteo_two_points.json")
 
 
 def test_rain_is_rain_plus_showers_and_missing_values_follow_the_rules(api):
@@ -347,12 +348,10 @@ def test_a_rate_limit_is_not_cached(api):
 # ---- relay ----
 
 
-def test_relay_requests_carry_the_relay_key(api):
+def test_relay_requests_carry_the_relay_key(api, relay):
     _serve(api, RELAY_URL)
 
-    result = open_meteo.fetch_hourly(
-        [CHICAGO, DENVER], START, END, base_url=RELAY_BASE, relay_key=RELAY_KEY
-    )
+    result = open_meteo.fetch_hourly([CHICAGO, DENVER], START, END)
 
     assert _urls(api) == [("POST", RELAY_URL)]
     assert api.calls[0].request.headers["X-Relay-Key"] == RELAY_KEY
@@ -380,13 +379,11 @@ def test_relay_address_and_key_come_from_the_environment(api, monkeypatch):
         pytest.param({"body": requests.ConnectionError("refused")}, id="connection error"),
     ],
 )
-def test_a_relay_failure_is_retried_directly_without_the_relay_key(api, failure):
+def test_a_relay_failure_is_retried_directly_without_the_relay_key(api, relay, failure):
     api.add(responses.POST, RELAY_URL, **failure)
     _serve(api, DIRECT_URL)
 
-    result = open_meteo.fetch_hourly(
-        [CHICAGO, DENVER], START, END, base_url=RELAY_BASE, relay_key=RELAY_KEY
-    )
+    result = open_meteo.fetch_hourly([CHICAGO, DENVER], START, END)
 
     assert _urls(api) == [("POST", RELAY_URL), ("POST", DIRECT_URL)]
     relay_request, direct_request = (call.request for call in api.calls)
@@ -396,22 +393,42 @@ def test_a_relay_failure_is_retried_directly_without_the_relay_key(api, failure)
     assert len(result) == 2
 
 
-def test_relay_and_direct_both_failing_is_weather_unavailable(api):
+def test_relay_and_direct_both_failing_is_weather_unavailable(api, relay):
     api.add(responses.POST, RELAY_URL, status=503)
     api.add(responses.POST, DIRECT_URL, status=503)
 
     with pytest.raises(PlannerError) as raised:
-        open_meteo.fetch_hourly([CHICAGO], START, END, base_url=RELAY_BASE, relay_key=RELAY_KEY)
+        open_meteo.fetch_hourly([CHICAGO], START, END)
 
     assert raised.value.code == "weather_unavailable"
     assert _urls(api) == [("POST", RELAY_URL), ("POST", DIRECT_URL)]
 
 
-def test_a_relay_rate_limit_is_passed_on_not_bypassed(api):
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param({"status": 503}, id="503"),
+        pytest.param({"body": requests.ConnectionError("refused")}, id="connection error"),
+    ],
+)
+def test_a_rate_limit_from_the_direct_request_is_reported_with_its_wait(api, relay, failure):
+    api.add(responses.POST, RELAY_URL, **failure)
+    api.add(responses.POST, DIRECT_URL, status=429, headers={"Retry-After": "7"})
+
+    with pytest.raises(PlannerError) as raised:
+        open_meteo.fetch_hourly([CHICAGO], START, END)
+
+    assert raised.value.code == "weather_rate_limited"
+    assert raised.value.retry_after_s == 7
+    # One direct request, and no waiting on it.
+    assert _urls(api) == [("POST", RELAY_URL), ("POST", DIRECT_URL)]
+
+
+def test_a_relay_rate_limit_is_passed_on_not_bypassed(api, relay):
     api.add(responses.POST, RELAY_URL, status=429, headers={"Retry-After": "40"})
 
     with pytest.raises(PlannerError) as raised:
-        open_meteo.fetch_hourly([CHICAGO], START, END, base_url=RELAY_BASE, relay_key=RELAY_KEY)
+        open_meteo.fetch_hourly([CHICAGO], START, END)
 
     assert raised.value.code == "weather_rate_limited"
     assert raised.value.retry_after_s == 40
@@ -423,9 +440,8 @@ def test_the_default_address_never_gets_the_relay_key(api, monkeypatch):
     _serve(api)
 
     open_meteo.fetch_hourly([CHICAGO], START, END)
-    open_meteo.fetch_hourly([DENVER], START, END, relay_key=RELAY_KEY)
 
-    assert _urls(api) == [("POST", DIRECT_URL)] * 2
+    assert _urls(api) == [("POST", DIRECT_URL)]
     assert all("X-Relay-Key" not in call.request.headers for call in api.calls)
 
 
