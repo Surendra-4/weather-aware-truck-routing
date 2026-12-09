@@ -38,6 +38,7 @@
 - Encode Sans served by the site; hashed assets cached — 9d0eaf5
 - Place search: a city list in the page, TomTom first on the server — 6d206ac, 910ca41
 - The land in its natural colours under the map (owner's request, 2026-12-09) — 1af348c
+- The panel in two tones (owner's request, 2026-12-09) — ec94a3b
 
 ## Deviations from the plan
 - **D7, sampling interval.** The plan steps the interval up when the longest route needs more than 120 intervals. That refused 10-mile sampling for Chicago to Denver, the plan's own example, because TomTom's third option is a 1,340-mile detour. The interval now steps up when all routes together need more than 360 intervals (`MAX_INTERVALS_PER_PLAN`). A plan still uses at most 363 checkpoints. The notice reads "This trip's route options total N miles, …". PLAN.md was not edited. **The owner confirmed this on 2026-12-09**; it is listed in AGENTS.md as a decision.
@@ -119,7 +120,16 @@ Asked for by the owner: "can you make map look like earth? even softly".
 - Three strengths were built and shown to the owner beside the grey map, on one Chicago to Denver plan. The owner chose the fullest: 85% up to zoom 6, fading to 45% by zoom 11 because the picture has no detail past zoom 6.
 - **What it costs.** The pale green of a calm forecast in the heatmap is harder to tell from green country than it was from grey. The owner was told before choosing. Routes keep their ink casing and labels their paper halo.
 - **Checks.** Forecast playback with the layer in place, 12 s on a real GPU at 1440×900 and 390×844: 721 frames each, mean 16.7 ms, worst 16.8 ms, none over 33 ms, no long tasks. 202 unit tests and 51 mocked browser tests pass. `npm run e2e:live` passes on the hosted site and now also checks that the land is drawn; `npm run e2e:docs` retook the seven screenshots.
-- A preview page with four more colourful looks for the whole interface (Cab Door, Cab Stripes, Night Run, Strip Map in colour) was shown the same day. The owner has not chosen one; the interface is unchanged.
+- A preview page with four more colourful looks for the whole interface (Cab Door, Cab Stripes, Night Run, Strip Map in colour) was shown the same day. The owner did not take one of them and asked instead for the map's ground and then for the panel alone: see the next section.
+
+## The panel in two tones (2026-12-09)
+Asked for by the owner: "currently it's all white background and black text. can i get different minimalistic designs for just the left panel, it should complement the rest of the website including the earth map".
+
+- Four treatments were rendered on the real site beside the earth map, before and after a plan, and shown on one sheet with the white panel: chart paper (warm cream), open water (pale blue with navy), night panel (dark throughout) and two-tone. The owner first chose the night panel and then, before it was built, two-tone.
+- **What two-tone is.** The panel is chart paper, the warm cream of a printed map's margin. The product name and the trip form sit on a dark block that runs to the panel's edges. The answer (the wait, the recommendation, the strips, the table, any error) is read on the cream. On a phone the sheet's handle shares the dark ground.
+- **How it is built.** Two sets of the same six colour roles, `--chart-*` and `--night-*` in `index.css`. `.panel` maps the chart set onto `--paper`, `--ink`, `--ink-2`, `--ink-3`, `--ground` and `--rule-soft`; `.ask` and `.sheet-handle` map the night set onto them. No other rule changed, so borders, selection by inversion, focus rings, field errors and the wait follow whichever ground they are on. `.ask` is one new wrapper in `App.tsx`. The 4px rule under the product name is gone.
+- **What did not change.** Everything that floats over the map (key, forecast slider, route badges, popup) is still white paper and black ink, and the five level colours are the same everywhere.
+- **Checks.** Looked at on the built site at 1440×900 and 390×844: empty form, field errors, place suggestions, both steps of the wait, the results, a server error. 202 unit tests and 51 mocked browser tests pass. `npm run e2e:live` passes on the hosted site and `npm run e2e:docs` retook the seven screenshots. `DESIGN.md` was brought up to date by the documenter.
 
 ## Blocked
 - Nothing. (For about an hour from 03:00 UTC on 2026-12-09 this machine could not connect to TomTom, Open-Meteo, Photon, Vercel or GitHub, while Cloudflare-hosted services answered. The earlier ~18 s stalls to Vercel were the same network.)

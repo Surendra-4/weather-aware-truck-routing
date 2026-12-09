@@ -19,7 +19,7 @@ Enter two places in North America, for example Chicago and Denver, and press "Pl
 - **While a plan is made** the page shows what is really happening: the step in hand and the seconds that have passed, the two places pinned on the map, then the routes in ink as soon as they are found, then their weather colours.
 - **On a phone** the panel becomes a sheet under the map that folds away.
 
-[`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) has a guided tour with screenshots, a tour of the code and a three-minute demo script. [`DESIGN.md`](DESIGN.md) records the interface's design system: paper, ink, one typeface, and the five risk levels as the only colours. [`PRODUCT.md`](PRODUCT.md) says who the app is for.
+[`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) has a guided tour with screenshots, a tour of the code and a three-minute demo script. [`DESIGN.md`](DESIGN.md) records the interface's design system: a dark block for the question, chart paper for the answer, the earth under the map, one typeface, and the five risk levels as the only colours that mean anything. [`PRODUCT.md`](PRODUCT.md) says who the app is for.
 
 ## Architecture
 
