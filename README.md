@@ -4,7 +4,15 @@ Weather-Aware Truck Routing helps a driver compare truck routes using forecast w
 
 ## Live application
 
-The hosted application URL is added here after the Vercel deployment. The deployment is currently pending because the required TomTom, Cloudflare, Vercel, and GitHub credentials are not present in the local environment. See `PROGRESS.md` for the current status.
+**https://truck-weather-routing-two.vercel.app**
+
+Enter two places in North America, for example Chicago and Denver, and press "Plan my route". A plan for that trip takes 7 to 11 seconds, of which TomTom needs about 4 to compute three truck routes.
+
+![Three truck routes from Chicago to Denver coloured by risk level, with the forecast heatmap underneath](docs/screenshots/02-results.png)
+
+The map shows every route coloured by risk level, with the selected route drawn wider and its checkpoints labelled with their ETAs. Click a route, a badge or a route card to select it. Click a checkpoint, or a row in the table, to see its raw wind, gust, rain and snow values beside the level they produce. The forecast slider moves the heatmap from the departure hour to 48 hours later.
+
+The API is a second Vercel project at `https://truck-weather-routing-api-zeta.vercel.app`, and the weather relay is a Cloudflare Worker. The site reaches the API through a same-origin `/api` rewrite.
 
 ## Architecture
 
@@ -77,9 +85,10 @@ uv pip install -r requirements-dev.txt
 cd ..
 cd frontend
 npm install
+npx playwright install chromium   # once, for the browser tests
 ```
 
-Create `.env` from `.env.example`. Local development can leave `OPEN_METEO_BASE_URL` unset so Django calls Open-Meteo directly. TomTom is required for real routes and geocoding. Photon and Open-Meteo do not require keys.
+Create `.env` from `.env.example` and put your TomTom key in it. Without a key every plan fails with "The routing service is unavailable right now", because TomTom rejects the request. Place suggestions and weather work without any key: Photon and Open-Meteo need none. Local runs call Open-Meteo directly, so do not add `OPEN_METEO_BASE_URL` to `.env`.
 
 Start the services in separate terminals:
 
@@ -116,7 +125,9 @@ npm run build
 npm run e2e
 ```
 
-`npm run e2e` uses a mocked API and a local Vite server. `E2E_BASE_URL=https://your-app.example npm run e2e:live` is reserved for a deployed site with real providers. Deploy all three production pieces with `./scripts/deploy.sh`. Use `relay`, `api`, or `frontend` to deploy one piece.
+`npm run typecheck` checks the app, the unit tests and the browser tests. `npm run e2e` runs the browser tests against a local Vite server with a mocked API and a blank basemap, so it needs no key and no network. `E2E_BASE_URL=https://truck-weather-routing-two.vercel.app npm run e2e:live` plans a real trip on the hosted site.
+
+Deploy all three production pieces with `./scripts/deploy.sh`. Use `relay`, `api`, or `frontend` to deploy one piece. The script generates the relay key and the Django secret on first use, writes them to `.env`, and finishes only when `/api/health` answers through the site.
 
 ## Assumptions and limits
 
