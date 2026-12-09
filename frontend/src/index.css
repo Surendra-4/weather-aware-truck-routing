@@ -41,6 +41,26 @@
   --ground: #f3f3f1;
   --rule-soft: #d9d9d6;
 
+  /*
+   * The panel has two grounds of its own, each with the same six roles as the
+   * page's paper and ink above. Chart paper is the warm cream of a printed
+   * map's margin, where the answer is read. Night is where the trip is
+   * asked for. The panel maps them onto --paper, --ink and the rest, so every
+   * rule written for paper and ink holds on both.
+   */
+  --chart: #f6f1e3;
+  --chart-ink: #1c1a15;
+  --chart-ink-2: #4b463a;
+  --chart-ink-3: #6b6557;
+  --chart-ground: #ebe4d1;
+  --chart-rule: #d9cfb8;
+  --night: #181a18;
+  --night-ink: #f3f1e9;
+  --night-ink-2: #bfbcb1;
+  --night-ink-3: #9c998f;
+  --night-ground: #262a27;
+  --night-rule: #373c38;
+
   /* Encode Sans widths: labels and figures, the recommendation, the product name. Reading text is 100%. */
   --condensed: 78%;
   --semi-expanded: 112%;

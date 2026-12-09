@@ -134,19 +134,22 @@ function App() {
           {sheetOpen ? 'Hide trip details' : 'Show trip details'}
         </button>
         <div className="panel-content" id="panel-content">
-          <header className="brand">
-            <h1>Weather-Aware Truck Routing</h1>
-          </header>
-          <p className="lede">
-            Compare truck routes by forecast weather, load weight and travel time.
-          </p>
-          <TripForm
-            onSubmit={submit}
-            busy={waiting}
-            serverErrors={error?.code === 'invalid_request' ? error.details : undefined}
-            onPlaces={showPlaces}
-            onDraft={prepare}
-          />
+          {/* The question, on its own dark ground. The answer follows on chart paper. */}
+          <div className="ask">
+            <header className="brand">
+              <h1>Weather-Aware Truck Routing</h1>
+            </header>
+            <p className="lede">
+              Compare truck routes by forecast weather, load weight and travel time.
+            </p>
+            <TripForm
+              onSubmit={submit}
+              busy={waiting}
+              serverErrors={error?.code === 'invalid_request' ? error.details : undefined}
+              onPlaces={showPlaces}
+              onDraft={prepare}
+            />
+          </div>
           <div
             className={`plan-wait${waiting ? ' waiting' : ''}${found ? ' found' : ''}`}
             ref={plan ? undefined : outcome}
