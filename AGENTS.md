@@ -69,6 +69,7 @@
 - Encode Sans is served by the site itself, from `frontend/src/assets/fonts/`, not from Google Fonts.
 - Routes are looked for as soon as both places are chosen (`POST /api/plan/prepare`). The user was told what it costs in TomTom requests and said to keep it (2026-12-09).
 - Place search finds cities in a list the page holds, built from GeoNames; the user approved the download on 2026-12-09.
+- The map's ground is the land in its natural colours (`frontend/src/map/earthLayer.ts`). The user asked for it and chose its strength, the fullest of three, from a comparison on 2026-12-09.
 - Place search on the server asks TomTom first and Photon second. The user was told it spends TomTom requests and said to keep it (2026-12-09).
 
 **Code rules**

@@ -35,7 +35,7 @@ Finding three truck routes takes the routing service 3 to 5 seconds, and nothing
 
 Under it each route is a strip on one shared mile scale, coloured by risk level in travel order. The strips show where a bad stretch falls and how the routes compare in length, not only how many miles are at each level. The selected route also gives its arrival time, its average risk and the miles at each level.
 
-On the map each route is coloured by risk level along its length. The selected route is drawn wider, with its checkpoints and their ETAs. A badge on each route gives its letter, travel time and distance.
+The map's ground is the land in its natural colours. On it each route is coloured by risk level along its length, inside a black outline so it stands clear of the country it crosses. The selected route is drawn wider, with its checkpoints and their ETAs. A badge on each route gives its letter, travel time and distance.
 
 ![Three routes coloured by risk level, with the recommendation and the route strips](screenshots/02-results.png)
 
@@ -96,6 +96,7 @@ All paths are from the repository root.
 | The error format and every user-facing error message | `backend/planner/exceptions.py`, `backend/planner/errors.py` |
 | The weather relay | `relay/src/index.js` |
 | Everything drawn on the map | `frontend/src/map/MapController.ts` and the layer files beside it |
+| The land under the map | `frontend/src/map/earthLayer.ts` |
 | Blending the heatmap between forecast hours | `frontend/src/map/heatmapFrames.ts` |
 | The plan request, its retry and countdown; asking for routes ahead | `frontend/src/hooks/useTripPlan.ts` |
 | Reading the plan stream | `frontend/src/api/client.ts`, `planTrip` |
