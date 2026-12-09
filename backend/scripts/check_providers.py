@@ -257,7 +257,8 @@ def check_relay() -> tuple[bool, str]:
     values = body if isinstance(body, list) else [body] if isinstance(body, dict) else []
     remaining = forecast.headers.get("x-ratelimit-remaining")
     try:
-        quota_ok = int(remaining) > 500
+        # Open-Meteo sends this header as a decimal, for example "598.0".
+        quota_ok = float(remaining) > 500
     except (TypeError, ValueError):
         quota_ok = False
     ok = (
