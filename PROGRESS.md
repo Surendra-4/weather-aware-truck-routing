@@ -4,6 +4,7 @@
 - Live: https://truck-weather-routing-two.vercel.app (API: https://truck-weather-routing-api-zeta.vercel.app; the weather relay is a Cloudflare Worker whose address is `RELAY_URL` in `.env`).
 - A review on 2026-12-09 (`REVIEW.md`, not committed) listed 7 must-fix, 27 should-fix and 13 nice-to-have findings. All are fixed and deployed except N13 (a finer heatmap grid), which was tried and taken back: see "Deviations".
 - On 2026-12-09 the owner asked for a distinct, minimal interface and for redundant code to be removed. The interface was redesigned ("Strip Map", chosen by the owner from three previews) and the backend and frontend were cleaned up: see "Interface redesign and clean-up" below.
+- Then the owner said the place fields were slow and showed places that were not close to what was typed. Done and deployed: see "Place search" below. The owner approved downloading the GeoNames city list for it, and said to keep finding routes ahead of the plan.
 - Later on 2026-12-09 the owner said that "Plan trip" takes a long time and the page seems to freeze, and asked for a shorter wait and a better one. Both are done and deployed: see "The wait for a plan" below. The owner also confirmed deviation D7 and asked for the font to be served by the site; both are done.
 
 ## Done
@@ -35,10 +36,14 @@
 - Less computing per plan (owner's request, 2026-12-09) — 7429f77
 - The plan as a stream, and routes found ahead of it — 60d8d24, 80ffa31, 193d854
 - Encode Sans served by the site; hashed assets cached — 9d0eaf5
+- Place search: a city list in the page, TomTom first on the server — 6d206ac, 910ca41
 
 ## Deviations from the plan
 - **D7, sampling interval.** The plan steps the interval up when the longest route needs more than 120 intervals. That refused 10-mile sampling for Chicago to Denver, the plan's own example, because TomTom's third option is a 1,340-mile detour. The interval now steps up when all routes together need more than 360 intervals (`MAX_INTERVALS_PER_PLAN`). A plan still uses at most 363 checkpoints. The notice reads "This trip's route options total N miles, …". PLAN.md was not edited. **The owner confirmed this on 2026-12-09**; it is listed in AGENTS.md as a decision.
 - **Two additions to the API of PLAN.md §8** (owner's request for a shorter wait, 2026-12-09). `POST /api/plan` answers a client that sends `Accept: application/x-ndjson` in two lines, the routes and then the plan; every other client gets the one JSON document of §8, unchanged. `POST /api/plan/prepare` takes a plan request, finds its routes and answers `204`. Details are under "The wait for a plan".
+- **Place search asks TomTom first and Photon second** (owner's request for a faster, more relevant search, 2026-12-09). PLAN.md §9.2 has Photon first and a TomTom geocode behind it. Photon's public server took 2 s per search in the morning and 7 s in the afternoon, and the server's limit for it is 3 s. TomTom's search-as-you-type (`/search/2/search`, `typeahead=true`, places, addresses and streets) replaces the geocode call. It spends TomTom's daily quota, which is why the page asks the server as little as it can.
+- **A city list in the page** (not in the plan; the owner approved the download). `frontend/src/data/cities.json` holds the 4,574 cities of 15,000 people or more in the United States, Canada and Mexico, built by `scripts/build_cities.py` from GeoNames' `cities15000.zip` and `admin1CodesASCII.txt` (CC BY 4.0, credited on the page and in the README). The two downloads are not in the repository.
+- **Place-search answers may be cached.** A `200` with places carries `Cache-Control: public, max-age=3600, s-maxage=86400`, so the hosting provider's cache answers a text it has seen for a day. The server's own cache stays at the plan's 600 s.
 - **A plan is no longer "nothing until everything".** The routes are shown before their weather is read. A plan is still whole or not shown: if the weather fails, the routes are taken off again and the error is shown.
 - **Heatmap cells stay at 150, as the plan says.** A grid of up to 400 cells was built and removed again. It made nearly every plan cost about 550 weather points, and Open-Meteo allows 600 a minute and 10,000 a day: one plan a minute and about 18 a day. `check_live.py` hit that limit on its second trip. With 150 cells a typical trip uses about 300 points. The price is large cells on long trips (103 km for Chicago to Denver).
 - **`sampling.reason` is not repeated in `warnings`.** The plan's contract lists only two warnings; the earlier code sent the notice in both places.
@@ -90,13 +95,30 @@ Asked for by the owner: "it takes a lot of time and the website freezes for some
 
 **Design review.** An independent design reviewer checked the wait against the direction and `DESIGN.md` and asked for five fixes; all are applied (193d854): the status region now exists before it has anything to say and includes the detail line, the duration hint comes from a named constant and the measurements below, the panel goes to the wait when the routes are found so the plan takes its place without a jump, routes found are drawn as an outline at the widths the plan uses, and `DESIGN.md` was brought up to date. The fixes were checked by screenshots and tests, not by a second review.
 
+## Place search (2026-12-09)
+Asked for by the owner: "the locations don't show up fast or doesn't show relevant/closer words to what i type".
+
+**What was measured first, on the hosted site.** A search the server had not seen took 2.0 to 2.7 s, nearly all of it Photon, and a blank "Searching…" replaced the list at every keystroke. Photon has no idea of a town's size and matches loosely: "chic" gave Chico twice before Chicago; "los an" gave a stadium, an airport and a river; "dal" gave five counties written as if they were towns. `check_providers.py --suggest` prints what Photon and TomTom answer for the same half-typed names.
+
+**What was done.**
+- **Cities are found in the page.** The city list is searched in the browser at each keystroke, from the second letter: the largest city that begins with the text first, then cities with a later word that does ("york" finds New York City after York). Accents and punctuation need not be typed, "st", "ft" and "mt" match their full words, and a state after the name, written out or as its postal code, tells cities of one name apart. The list is its own file (71 KB compressed), fetched after the page.
+- **The server is asked only for what the list does not hold**, when the cities do not fill the six suggestions: after a 250 ms pause when no city fits the text, and after 700 ms when some do. Its places follow the cities, a text is asked for once, and while an answer is on its way the last one stays on screen as far as it still holds the text.
+- **On the server**, TomTom's search-as-you-type first and Photon behind it; countries, states and counties are dropped from both, and rivers and bays from Photon; Photon's places that begin with the typed text come first.
+- **A row** sets the place's name apart from where it is, and "Searching…" sits under the places already found.
+- **"Plan trip" with typed text that was not picked** takes the largest city that fits, without a request.
+
+**What it costs.** Typing a city of 15,000 people or more costs nothing. Every other search is one TomTom request from the 2,500 a day that routing also uses; an address typed slowly can use three or four. If TomTom refuses, Photon answers, slowly.
+
+**Not covered.** Named sites that are neither a town nor an address (a port, a warehouse by name) are not searched: the field says "City or address". Towns under 15,000 people are found by the server, not the list, so they appear after a pause.
+
 ## Blocked
 - Nothing. (For about an hour from 03:00 UTC on 2026-12-09 this machine could not connect to TomTom, Open-Meteo, Photon, Vercel or GitHub, while Cloudflare-hosted services answered. The earlier ~18 s stalls to Vercel were the same network.)
 
 ## Needs the user
 - The Vercel and Cloudflare tokens in `.env` are both named `truck-routing-deploy` and expire on 2027-01-08. Create new ones to deploy after that.
 - Record the optional walkthrough video from the script in `docs/WALKTHROUGH.md`.
-- Say if finding routes ahead of the plan should be switched off. It makes the plan arrive about a second after "Plan trip" instead of 3 to 6, and costs extra TomTom requests from the free 2,500 a day (see "The wait for a plan").
+- Finding routes ahead of the plan stays on (the owner's word, 2026-12-09).
+- Say if place search on the server should go back to Photon first. It is free of any quota, but took 2 to 7 s per search today; TomTom answers in about half a second and spends requests from the free 2,500 a day (see "Place search").
 
 ## Milestone self-checks
 - **M0 (real providers, 2026-12-09).** `check_providers.py`: TomTom Chicago to Denver 3 routes, 10,785 points in the first, 115 progress entries, 4.1 s. New York to Los Angeles: HTTP 200, 3 routes, 5.6 s. Photon: 200, "Chicago" in the top 3. TomTom geocode: 5 results with positions. Open-Meteo: 3 points × 7 hours, `X-RateLimit-Cost` 3.0. Basemap: 200, has glyphs, fonts Noto Sans Regular, Bold and Italic.
@@ -125,6 +147,12 @@ Asked for by the owner: "it takes a lot of time and the website freezes for some
   - `npm run e2e:live` passes in 8 s. `npm run e2e:docs` retook the six screenshots and added `07-waiting.png`.
   - The font and the other hashed files answer with `cache-control: public, max-age=31536000, immutable`; the page makes no request to Google.
   - 790 backend tests, 124 unit tests and 48 mocked browser tests pass.
+- **Place search, on the hosted site (2026-12-09, after 910ca41).**
+  - In a real browser: typing "chicag" one key at a time, the list was on screen with Chicago first 9 to 18 ms after each key, and no search was sent to the server. On the local build the list followed a keystroke in 6 to 7 ms at desktop and phone sizes.
+  - Typing "1600 pennsylvania ave nw" at 60 ms a key: one search sent, and the White House offered 2.4 s after the first key, which is about a second after the last.
+  - Searches the server had not seen: 0.37 to 0.77 s for five texts ("marfa" leads with Marfa, TX; "denver ia" with Denver, IA), against 2.0 to 2.7 s before and about 4 s while Photon was slow. The same text again: 0.03 to 0.11 s, answered by the host's cache (`x-vercel-cache: HIT`).
+  - `check_live.py` passes with its address search added. `npm run e2e:live` passes.
+  - 811 backend tests, 199 unit tests and 51 mocked browser tests pass.
 - **Vercel's checkpoint.** During the first deployment, about 2,000 requests in a few minutes (measuring a network stall) made Vercel show its security checkpoint to this machine for about 15 minutes. Do not repeat that. The live checks here use a handful of requests.
 
 ## Requirement audit

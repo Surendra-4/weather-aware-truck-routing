@@ -41,6 +41,7 @@
 - `backend/scripts/` live provider checks and the browser-test fixture generator.
 - `frontend/src/` with `api/`, `hooks/`, `components/`, `map/`, `lib/`; browser tests in `frontend/e2e/`.
 - `relay/` the Cloudflare Worker. `scripts/deploy.sh` deploys everything. `docs/` holds the walkthrough.
+- `frontend/src/data/cities.json` is the city list the place fields search. `scripts/build_cities.py` builds it from two GeoNames files, which are downloaded when needed and not kept in the repository.
 
 **How to run locally**
 - Backend setup: `cd backend && uv venv --python 3.12 .venv && uv pip install -r requirements-dev.txt`
@@ -66,6 +67,8 @@
 - The GitHub repository is public.
 - The sampling interval steps up when all the routes of a plan together need more than 360 intervals (`MAX_INTERVALS_PER_PLAN`). `PLAN.md` says 120 for the longest route; the user confirmed the change on 2026-12-09 (deviation D7 in `PROGRESS.md`).
 - Encode Sans is served by the site itself, from `frontend/src/assets/fonts/`, not from Google Fonts.
+- Routes are looked for as soon as both places are chosen (`POST /api/plan/prepare`). The user was told what it costs in TomTom requests and said to keep it (2026-12-09).
+- Place search finds cities in a list the page holds, built from GeoNames; the user approved the download on 2026-12-09.
 
 **Code rules**
 - All risk, scoring and recommendation logic lives in `backend/planner/domain/` as pure functions with no Django or HTTP imports. Do not copy thresholds into the frontend.
@@ -84,6 +87,7 @@
 - Do not store recorded TomTom responses in the repository.
 - Open-Meteo: at most 300 points per request, requests in sequence, never in parallel.
 - Never log a request URL that contains an API key.
+- Place search on the server asks TomTom's search-as-you-type first and Photon second. `PLAN.md` has them the other way round; Photon's public server proved too slow (2 to 7 s). Each search is one of TomTom's 2,500 free requests a day, so the page asks only for what its city list does not hold.
 
 **Secrets**
 - In `.env`: `TOMTOM_API_KEY`, `VERCEL_TOKEN`, `VERCEL_SCOPE`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DJANGO_DEBUG`, and three the builder adds: `RELAY_URL`, `WEATHER_RELAY_KEY`, `PROD_DJANGO_SECRET_KEY`.

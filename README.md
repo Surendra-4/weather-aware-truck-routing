@@ -14,6 +14,7 @@ Enter two places in North America, for example Chicago and Denver, and press "Pl
 - **Route strips** in the panel put the three routes on one mile scale, in travel order, so you can see where each route's bad stretch falls. Move the pointer along the selected strip to read a checkpoint; click to open it on the map.
 - **Checkpoints** show their raw wind, gust, rain and snow values beside the level they produce. Click one on the map or in the table. If a load rule raised the level, it says which.
 - **The forecast slider** moves the heatmap from the departure hour to 48 hours later. "Play forecast" animates it.
+- **Place search** answers as you type. Cities come from a list the page holds, largest first, from the second letter: "chi" shows Chicago at once. Addresses and small towns are searched on the server after a short pause.
 - **While a plan is made** the page shows what is really happening: the step in hand and the seconds that have passed, the two places pinned on the map, then the routes in ink as soon as they are found, then their weather colours.
 - **On a phone** the panel becomes a sheet under the map that folds away.
 
@@ -33,10 +34,12 @@ Django REST API (stateless, no database)
           │                │                  │
           ▼                ▼                  ▼
        TomTom           Photon        Cloudflare Worker relay ──► Open-Meteo
-   (truck routes)  (place search)        (hourly forecast)
+  (truck routes,   (place search,        (hourly forecast)
+   place search)      backup)
 ```
 
 - **Two requests per trip.** `POST /api/plan` returns the routes, checkpoints, risk and recommendation. `POST /api/heatmap` then returns the heatmap, so the routes are on screen sooner.
+- **Place search is two layers.** The page holds a list of the 4,574 cities of 15,000 people or more in the United States, Canada and Mexico, and searches it in the browser with each keystroke. Only when that list does not fill the six suggestions does it ask the server, which asks TomTom's search-as-you-type and falls back to Photon.
 - **The wait is shortened and shown.** Once both places are chosen the page calls `POST /api/plan/prepare`, which puts the trip's routes in the server's cache. The plan is then sent as a stream of two lines, the routes first, so the page can draw them while their weather is being read.
 - **All risk and recommendation logic is in `backend/planner/domain/`**, as pure functions with no Django or HTTP imports. The frontend holds no thresholds; it shows what the API returns.
 - **The map is driven by one object**, `frontend/src/map/MapController.ts`. React hands it data; moving the slider never re-renders the page.
@@ -90,6 +93,8 @@ If every route has No Travel miles, the app says travel is not advised and names
 - One plan may sample 360 intervals across its routes. If the chosen interval needs more, the next one is used and the app says so. Three routes of about 1,200 miles fit at 10 miles; coast to coast is sampled every 25.
 - The heatmap grid has at most 150 cells, so a long trip gets large cells (about 100 km for Chicago to Denver). More cells would use up the free weather quota about twice as fast. The heatmap shows a continuous 0–1 severity built from the same thresholds, so ordinary weather is visible too. Hour 0 is the departure time rounded down to the hour.
 - Place search is limited to North America, and all units are miles, mph, lb and inches.
+- A search on the server costs one TomTom request, from the same 2,500 a day that routing uses. Typing a city of 15,000 people or more costs none. An answer is kept by the hosting provider's cache for a day, so a text many people type is searched once.
+- The city list is as of the day it was built from GeoNames. `python3 -I scripts/build_cities.py <cities15000.zip> <admin1CodesASCII.txt>` builds it again from fresh downloads.
 - Routes that cross the 180° meridian are not handled.
 - Caches are in memory and are lost when a serverless instance restarts. They only save time. Finding routes ahead of the plan relies on the route cache, so a plan that lands on another instance simply takes the full time.
 - Finding routes ahead costs one extra TomTom request whenever the places, the load or the departure hour change after both places were chosen. TomTom's free tier allows 2,500 requests a day.
@@ -102,7 +107,7 @@ JSON, snake_case, UTC timestamps ending in `Z`.
 | Endpoint | What it does |
 | --- | --- |
 | `GET /api/health` | `{"status": "ok", "time": "…"}` |
-| `GET /api/geocode/suggest?q=chic` | Up to six place suggestions for 3 to 120 characters. Photon first, TomTom if Photon cannot answer. |
+| `GET /api/geocode/suggest?q=1600 penn` | Up to six place suggestions for 3 to 120 characters. TomTom's search-as-you-type first, Photon if TomTom cannot answer. Countries, states and counties are left out. The page asks only for what its own city list does not hold. |
 | `POST /api/plan` | Routes, checkpoints, risk, recommendation and the heatmap grid for one trip. |
 | `POST /api/plan/prepare` | Takes the same body and answers `204`. It finds the trip's routes ahead of the plan and keeps them for 10 minutes. |
 | `POST /api/heatmap` | 49 hourly severity values for each grid point of a plan. |
@@ -163,7 +168,7 @@ backend/.venv/bin/python backend/manage.py runserver 8000
 cd frontend && npm run dev
 ```
 
-Without a TomTom key every plan fails with "The routing service is unavailable right now", and the server log says the key is missing. Place search and weather need no key.
+Without a TomTom key every plan fails with "The routing service is unavailable right now", and the server log says the key is missing. Cities are still found, from the page's own list; addresses are then searched by Photon alone, which is slow. Weather needs no key.
 
 ### Environment variables
 
@@ -214,7 +219,9 @@ The script generates the relay key and the Django secret on first use, sets the 
 
 ## Attribution
 
-- Routing and geocoding by [TomTom](https://developer.tomtom.com/).
+- Routing and place search by [TomTom](https://developer.tomtom.com/).
 - Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Basemap by [OpenFreeMap](https://openfreemap.org/), with [OpenMapTiles](https://openmaptiles.org/) and © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
-- Place search by [Photon](https://photon.komoot.io/).
+- City names from [GeoNames](https://www.geonames.org/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Place search also by [Photon](https://photon.komoot.io/).
+- The typeface is [Encode Sans](https://github.com/thundernixon/Encode-Sans), under the SIL Open Font License.

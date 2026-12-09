@@ -40,10 +40,16 @@ test('the page opens with the trip form, the map and the data credits', async ({
   await expect(page).toHaveTitle('Weather-Aware Truck Routing')
   await expect(page.getByRole('heading', { name: 'Weather-Aware Truck Routing' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Plan trip' })).toBeEnabled()
-  await expect(page.locator('.attribution')).toContainText('Routes © TomTom')
+  await expect(page.locator('.attribution')).toContainText('Routes and place search © TomTom')
+  await expect(page.locator('.attribution')).toContainText('Place search also by Photon')
   await expect(page.getByRole('link', { name: 'Open-Meteo.com' })).toHaveAttribute(
     'href',
     'https://open-meteo.com/',
+  )
+  // The city list is GeoNames data, which asks to be named.
+  await expect(page.getByRole('link', { name: 'GeoNames' })).toHaveAttribute(
+    'href',
+    'https://www.geonames.org/',
   )
 })
 

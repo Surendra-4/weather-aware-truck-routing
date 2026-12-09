@@ -10,7 +10,9 @@ The screenshots are taken from the hosted site with real TomTom routes and real 
 
 The driver enters an origin, a destination, a departure time, the load weight and how often to sample the weather.
 
-- Typing three letters in a place field brings up suggestions. They can be chosen with the mouse or with the arrow keys and Enter.
+- Typing two letters in a place field brings up cities at once, the largest first: "chi" leads with Chicago. They come from a list the page holds, so nothing is waited for. Accents need not be typed, "st" and "saint" are the same, and a state after the name ("springfield mo") tells two cities apart.
+- An address or a small town is searched on the server after a short pause in typing, and listed under any cities.
+- Suggestions can be chosen with the mouse or with the arrow keys and Enter.
 - Text that is typed but not picked is resolved to its first suggestion when the form is submitted.
 - The departure defaults to the next quarter hour and can be up to 10 days ahead.
 
@@ -86,7 +88,10 @@ All paths are from the repository root.
 | Every limit and fixed number | `backend/planner/domain/constants.py` |
 | One plan from start to finish, in its two steps | `backend/planner/services/plan_trip.py`, `find_routes`, `finish_plan` |
 | The plan as a stream; finding routes ahead of it | `backend/planner/views.py`, `PlanView`, `PrepareView` |
-| TomTom routes and fallbacks; Photon; Open-Meteo and the relay | `backend/planner/clients/` |
+| TomTom routes, fallbacks and place search; Photon; Open-Meteo and the relay | `backend/planner/clients/` |
+| Which place search answers | `backend/planner/services/geocode.py` |
+| The city list and how it is searched | `frontend/src/data/cities.json` (built by `scripts/build_cities.py`), `frontend/src/lib/cities.ts` |
+| Cities first, then the server; when the server is asked | `frontend/src/hooks/useLocationSuggest.ts` |
 | Input validation and the JSON the API returns | `backend/planner/serializers.py` |
 | The error format and every user-facing error message | `backend/planner/exceptions.py`, `backend/planner/errors.py` |
 | The weather relay | `relay/src/index.js` |
