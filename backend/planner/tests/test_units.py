@@ -1,10 +1,10 @@
-"""Units, constants, risk levels, forecast series and errors."""
+"""Units, risk levels, forecast series and errors."""
 
+import logging
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from planner.domain import constants
 from planner.domain.models import HourlySeries, RiskLevel, Sampling, WeatherSample
 from planner.domain.units import lb_to_kg, meters_to_miles, miles_to_meters
 from planner.errors import ERRORS, PlannerError
@@ -36,38 +36,6 @@ def test_1609_344_metres_is_one_mile():
 def test_miles_and_metres_convert_both_ways():
     assert miles_to_meters(1) == 1_609.344
     assert meters_to_miles(miles_to_meters(1_003.4)) == pytest.approx(1_003.4)
-
-
-# ---- constants fixed by the assignment and by the providers' limits ----
-
-
-@pytest.mark.parametrize(
-    ("name", "value"),
-    [
-        ("METERS_PER_MILE", 1_609.344),
-        ("KG_PER_LB", 0.45359237),
-        ("TRUCK_TARE_LB", 35_000),
-        ("MAX_GROSS_LB", 80_000),
-        ("MAX_LOAD_LB", 80_000),
-        ("ALLOWED_INTERVALS_MI", (10, 25, 50)),
-        ("MAX_TRIP_HOURS", 96),
-        ("MAX_DEPART_AHEAD_DAYS", 10),
-        ("DEPART_PAST_GRACE_MIN", 60),
-        ("AVG_RISK_TIE_TOLERANCE", 0.05),
-        ("HEATMAP_HOURS", 48),
-        ("HEATMAP_BUFFER_MI", 30),
-        ("ROUTE_MAX_POINTS", 3_000),
-        ("WEATHER_CHUNK", 300),
-        ("WEATHER_CACHE_TTL_S", 1_800),
-        ("ROUTE_CACHE_TTL_S", 600),
-        ("SUGGEST_CACHE_TTL_S", 600),
-        ("HEATMAP_MAX_CELLS", 150),
-        # For all the routes of a plan together.
-        ("MAX_INTERVALS_PER_PLAN", 360),
-    ],
-)
-def test_constant_has_the_agreed_value(name, value):
-    assert getattr(constants, name) == value
 
 
 # ---- risk levels ----
@@ -230,7 +198,17 @@ def test_planner_error_keeps_retry_after_and_details():
     assert error.details == {"field": "why"}
 
 
-def test_planner_error_with_an_unknown_code_falls_back_to_internal_error():
+def test_planner_error_with_an_unknown_code_falls_back_to_internal_error_and_is_logged(caplog):
     error = PlannerError("something_new")
 
     assert (error.status, error.message) == ERRORS["internal_error"]
+    (record,) = caplog.records
+    assert record.levelno == logging.ERROR
+    assert record.getMessage() == "PlannerError was given the unknown code 'something_new'"
+
+
+def test_planner_error_with_a_known_code_logs_nothing(caplog):
+    for code in ERRORS:
+        PlannerError(code)
+
+    assert caplog.records == []

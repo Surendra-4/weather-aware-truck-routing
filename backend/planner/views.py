@@ -68,6 +68,12 @@ class PlannerAPIView(APIView):
 
     def handle_exception(self, exc):
         if isinstance(exc, PlannerError):
+            if exc.status >= 500:
+                # The fault is a provider's or ours, not the request's. Only the code
+                # is logged: an error's text or a request's address could hold a key.
+                logger.warning(
+                    "%s answered HTTP %s (%s)", type(self).__name__, exc.status, exc.code
+                )
             return error_response(exc)
         if isinstance(exc, drf_exceptions.Throttled):
             wait = int(exc.wait) if exc.wait else 60
@@ -109,6 +115,8 @@ def _plan_lines(found: FoundRoutes, warnings: list[str]) -> Iterator[bytes]:
         plan = replace(plan, warnings=(*warnings, *plan.warnings))
         body = {"event": "plan", "plan": plan_json(plan), "timing": _server_timing(plan.timings)}
     except PlannerError as error:
+        if error.status >= 500:
+            logger.warning("A streamed plan ended with HTTP %s (%s)", error.status, error.code)
         body = {"event": "error", **error_json(error)}
     except Exception:
         # A bug. Log it with its traceback; the client learns nothing of it.

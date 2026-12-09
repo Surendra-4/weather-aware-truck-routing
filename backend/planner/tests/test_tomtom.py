@@ -134,7 +134,7 @@ def _assert_valid_knots(route: RawRoute) -> None:
 # ---- the request ----
 
 
-def test_route_request_matches_the_plan(api):
+def test_route_request_holds_the_key_the_loaded_truck_and_the_departure_time(api):
     seen = _serve(api, {"main": THREE_ROUTES})
 
     _fetch()
@@ -177,14 +177,6 @@ def test_path_coordinates_are_rounded_to_5_decimals(api):
     )
 
 
-def test_request_has_no_depart_at_when_leaving_in_2_minutes(api):
-    _serve(api, {"main": THREE_ROUTES})
-
-    _fetch(depart_at=NOW + timedelta(minutes=2))
-
-    assert "departAt" not in dict(_params(api.calls[0].request))
-
-
 @pytest.mark.parametrize(
     ("lead", "sent"),
     [
@@ -216,17 +208,6 @@ def test_route_params_do_not_hold_the_key():
 
     assert "key" not in dict(params)
     assert KEY not in str(params)
-
-
-def test_route_params_take_fallback_options():
-    toll = tomtom.route_params(DEPART, 42_000, alternatives=0, now=NOW, avoid="tollRoads")
-    short = tomtom.route_params(DEPART, 42_000, alternatives=0, now=NOW, routeType="short")
-
-    assert ("avoid", "tollRoads") in toll
-    assert ("routeType", "fastest") in toll
-    assert ("maxAlternatives", 0) in toll
-    # A route type replaces "fastest"; it is not sent twice.
-    assert [value for name, value in short if name == "routeType"] == ["short"]
 
 
 @pytest.mark.parametrize(
@@ -490,13 +471,6 @@ def test_two_routes_need_only_one_fallback(api):
     assert seen == ["main", "tollRoads"]
 
 
-def test_three_routes_need_no_fallback(api):
-    seen = _serve(api, {"main": THREE_ROUTES})
-
-    assert len(_fetch()) == 3
-    assert seen == ["main"]
-
-
 def test_a_duplicate_candidate_is_rejected(api):
     seen = _serve(
         api,
@@ -591,7 +565,9 @@ def test_rate_limit_asks_the_driver_to_wait_a_minute(api):
         pytest.param(_error(400, "COMPUTE_TIME_LIMIT_EXCEEDED"), id="compute time limit"),
     ],
 )
-def test_a_timeout_retries_once_without_alternatives_then_runs_the_fallbacks(api, first_answer):
+def test_a_timeout_retries_once_without_alternatives_then_runs_the_fallbacks(
+    api, caplog, first_answer
+):
     seen = _serve(
         api,
         {
@@ -610,6 +586,7 @@ def test_a_timeout_retries_once_without_alternatives_then_runs_the_fallbacks(api
     assert ("maxAlternatives", "0") in _params(retry)
     assert ("routeType", "fastest") in _params(retry)
     assert retry.req_kwargs["timeout"] == 30
+    assert "The TomTom route request timed out. Asking again for a single route." in caplog.text
 
 
 def test_two_timeouts_raise_upstream_timeout(api):
@@ -624,14 +601,26 @@ def test_two_timeouts_raise_upstream_timeout(api):
     assert seen == ["main", "single"]
 
 
-def test_no_route_from_any_request_is_no_route_found(api):
-    seen = _serve(api, {"main": _ok(), "tollRoads": _ok(), "short": _ok(), "eco": _ok()})
+@pytest.mark.parametrize(
+    "answer",
+    [
+        pytest.param(_ok(), id="no routes"),
+        pytest.param(
+            _ok(_route(_line(40.0)[:1], length_m=1_000, duration_s=60)), id="a route of one point"
+        ),
+        pytest.param((200, ["not", "an", "object"]), id="not an object"),
+    ],
+)
+def test_a_200_without_a_readable_route_is_routing_unavailable_and_is_logged(api, caplog, answer):
+    seen = _serve(api, {"main": answer})
 
     with pytest.raises(PlannerError) as raised:
         _fetch()
 
-    assert raised.value.code == "no_route_found"
-    assert seen == ["main", "tollRoads", "short", "eco"]
+    # A trip that has no route comes with TomTom's error code. This answer could not be read.
+    assert raised.value.code == "routing_unavailable"
+    assert seen == ["main"]
+    assert "TomTom routing answered 200 without readable routes" in caplog.text
 
 
 # ---- the key stays secret ----

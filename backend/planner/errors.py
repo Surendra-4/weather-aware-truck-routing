@@ -1,5 +1,9 @@
 """Stable errors returned by the planner API."""
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 # Every error code with its HTTP status and the message the driver reads.
 ERRORS = {
     "invalid_request": (400, "Please check the highlighted fields."),
@@ -35,10 +39,12 @@ class PlannerError(Exception):
     """An expected planning failure with a stable machine-readable code.
 
     The HTTP status and the message come from ``ERRORS``. A code that is not in
-    the table is answered as ``internal_error``.
+    the table is answered as ``internal_error``, and the log names the code.
     """
 
     def __init__(self, code: str, retry_after_s: int | None = None, details: dict | None = None):
+        if code not in ERRORS:
+            logger.error("PlannerError was given the unknown code %r", code)
         self.code = code
         self.status, self.message = ERRORS.get(code, ERRORS["internal_error"])
         self.retry_after_s = retry_after_s

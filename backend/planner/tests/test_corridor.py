@@ -44,18 +44,12 @@ def _nearest_m(point, others) -> float:
 # ---- size of the grid ----
 
 
-def test_a_300_mile_route_gives_at_most_150_cells_when_150_are_allowed():
-    size, centres = corridor_grid([_eastward_line(300, 300)], 150)
-
-    assert 1 <= len(centres) <= 150
-    assert size > 8_000
-
-
-def test_the_default_limit_is_150_cells():
-    _, centres = corridor_grid([_eastward_line(300, 300)])
+def test_a_300_mile_route_gives_at_most_150_cells_which_is_the_default_limit():
+    size, centres = corridor_grid([_eastward_line(300, 300)])
 
     assert HEATMAP_MAX_CELLS == 150
     assert 1 <= len(centres) <= 150
+    assert size > 8_000
 
 
 @pytest.mark.parametrize("max_cells", [150, 187, 250, 400])

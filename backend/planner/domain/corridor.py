@@ -19,8 +19,6 @@ _BUFFER_GROUND_M = HEATMAP_BUFFER_MI * METERS_PER_MILE
 
 def _samples(line: Sequence[tuple[float, float]], spacing: float):
     """Yield points along a projected line, no more than ``spacing`` apart along it."""
-    if not line:
-        return
     yield line[0]
     since_last = 0.0
     for (x1, y1), (x2, y2) in zip(line, line[1:], strict=False):
@@ -86,8 +84,6 @@ def _fewest_cells(lines: Sequence[Sequence[tuple[float, float]]], size: float) -
     across = math.floor(2 * (reach - size / 4) / size) - 1
     fewest = 0
     for line in lines:
-        if not line:
-            continue
         xs = [x for x, _ in line]
         ys = [y for _, y in line]
         longest = max(max(xs) - min(xs), max(ys) - min(ys))

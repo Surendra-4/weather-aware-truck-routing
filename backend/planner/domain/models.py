@@ -37,8 +37,6 @@ class RiskLevel(IntEnum):
 
 @dataclass(frozen=True)
 class Place:
-    """A named geographic point."""
-
     label: str
     lat: float
     lon: float
@@ -161,8 +159,6 @@ def forecast_at(weather: dict[Point, HourlySeries], point: Point) -> HourlySerie
 
 @dataclass(frozen=True)
 class RiskAssessment:
-    """Classification of one weather sample."""
-
     level: RiskLevel
     wind_level: RiskLevel
     rain_level: RiskLevel
@@ -172,8 +168,6 @@ class RiskAssessment:
 
 @dataclass(frozen=True)
 class Checkpoint:
-    """A route point with ETA, weather and risk."""
-
     index: int
     mile: float
     lat: float
@@ -185,8 +179,6 @@ class Checkpoint:
 
 @dataclass(frozen=True)
 class Segment:
-    """A contiguous route stretch with one risk level."""
-
     level: RiskLevel
     from_mi: float
     to_mi: float
@@ -195,8 +187,6 @@ class Segment:
 
 @dataclass(frozen=True)
 class RouteSummary:
-    """Aggregated risk and weather values for a route."""
-
     miles_by_level: dict[str, float]
     average_risk: float
     worst_level: RiskLevel
@@ -208,8 +198,6 @@ class RouteSummary:
 
 @dataclass(frozen=True)
 class RoutePlan:
-    """A complete route presented to the client."""
-
     id: str
     distance_mi: float
     duration_s: float
@@ -225,8 +213,6 @@ class RoutePlan:
 
 @dataclass(frozen=True)
 class Recommendation:
-    """Recommendation and the criteria that decided it."""
-
     route_id: str
     status: str
     decided_by: str
@@ -299,8 +285,6 @@ class RoutesFound:
 
 @dataclass(frozen=True)
 class TripPlan:
-    """Complete plan result."""
-
     trip: TripRequest
     sampling: Sampling
     routes: tuple[RoutePlan, ...]

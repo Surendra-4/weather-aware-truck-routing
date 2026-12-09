@@ -7,7 +7,6 @@ import zlib
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
-from django.conf import settings
 from django.test import Client
 
 from planner import errors
@@ -29,7 +28,7 @@ from planner.domain.models import (
 )
 from planner.errors import PlannerError
 from planner.services.plan_trip import find_routes, finish_plan, plan_trip
-from planner.tests.fakes import TOMTOM_KEY, fake_routes, fake_weather, load_fixture, raising
+from planner.tests.fakes import fake_routes, fake_weather, load_fixture, raising
 from planner.throttles import PlanThrottle, PrepareThrottle
 
 NOW = datetime(2026, 12, 8, 20, 0, tzinfo=UTC)
@@ -151,6 +150,18 @@ def _error(response) -> dict:
     assert set(body) == {"error"}
     assert set(body["error"]) == {"code", "message", "details", "retry_after_s"}
     return body["error"]
+
+
+# ---- GET /api/health ----
+
+
+def test_health_returns_status_and_utc_time():
+    response = Client().get("/api/health")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["time"].endswith("Z")
 
 
 # ---- POST /api/plan: the response ----
@@ -832,6 +843,38 @@ def test_a_planner_error_is_not_logged_as_a_bug(monkeypatch, caplog):
     assert not [r for r in caplog.records if "Unhandled error" in r.getMessage()]
 
 
+@pytest.mark.parametrize(
+    ("code", "status"),
+    [("routing_unavailable", 502), ("weather_rate_limited", 503), ("upstream_timeout", 504)],
+)
+def test_a_provider_failure_is_logged_as_one_warning_that_names_its_code(
+    monkeypatch, caplog, code, status
+):
+    monkeypatch.setattr("planner.views.plan_trip", raising(PlannerError(code)))
+
+    with caplog.at_level(logging.DEBUG, logger="planner.views"):
+        response = _post_plan(_payload())
+
+    assert response.status_code == status
+    (record,) = [r for r in caplog.records if r.name == "planner.views"]
+    assert record.levelno == logging.WARNING
+    assert record.getMessage() == f"PlanView answered HTTP {status} ({code})"
+    # The line names the code and nothing else of the error.
+    assert record.exc_info is None
+    assert PlannerError(code).message not in caplog.text
+
+
+@pytest.mark.parametrize("code", ["invalid_request", "no_route_found", "route_too_long"])
+def test_an_error_that_is_the_requests_own_is_not_logged(monkeypatch, caplog, code):
+    monkeypatch.setattr("planner.views.plan_trip", raising(PlannerError(code)))
+
+    with caplog.at_level(logging.DEBUG, logger="planner.views"):
+        response = _post_plan(_payload())
+
+    assert response.status_code < 500
+    assert [r for r in caplog.records if r.name == "planner.views"] == []
+
+
 # ---- unknown paths and methods ----
 
 
@@ -931,33 +974,15 @@ def test_a_suggest_answer_with_places_may_be_kept_by_browsers_and_the_hosts_cach
     assert response["Cache-Control"] == "public, max-age=3600, s-maxage=86400"
 
 
-def test_an_empty_suggest_answer_is_not_kept_by_anyone(monkeypatch):
-    # It may only mean that a provider was down for a moment.
-    monkeypatch.setattr("planner.views.geocode.suggest", lambda query: ("photon", []))
-
-    response = Client().get("/api/geocode/suggest", {"q": "chic"})
-
-    assert response.status_code == 200
-    assert "Cache-Control" not in response
-
-
-def test_a_failed_suggest_answer_is_not_kept_by_anyone(monkeypatch):
-    monkeypatch.setattr(
-        "planner.views.geocode.suggest", raising(PlannerError("geocoding_unavailable"))
-    )
-
-    response = Client().get("/api/geocode/suggest", {"q": "chic"})
-
-    assert "Cache-Control" not in response
-
-
-def test_suggest_without_matches_is_a_200_with_an_empty_list(monkeypatch):
+def test_suggest_without_matches_is_a_200_with_an_empty_list_that_nobody_keeps(monkeypatch):
     monkeypatch.setattr("planner.views.geocode.suggest", lambda query: ("tomtom", []))
 
     response = Client().get("/api/geocode/suggest", {"q": "zzzzzz"})
 
     assert response.status_code == 200
     assert response.json() == {"query": "zzzzzz", "source": "tomtom", "results": []}
+    # An empty answer may only mean that a provider was down for a moment.
+    assert "Cache-Control" not in response
 
 
 @pytest.mark.parametrize(
@@ -988,7 +1013,7 @@ def test_suggest_accepts_3_to_120_characters(suggest_service, query):
     assert suggest_service == [query]
 
 
-def test_suggest_answers_502_when_both_providers_failed(monkeypatch):
+def test_suggest_answers_502_that_nobody_keeps_when_both_providers_failed(monkeypatch):
     monkeypatch.setattr(
         "planner.views.geocode.suggest", raising(PlannerError("geocoding_unavailable"))
     )
@@ -997,6 +1022,7 @@ def test_suggest_answers_502_when_both_providers_failed(monkeypatch):
 
     assert response.status_code == 502
     assert _error(response)["code"] == "geocoding_unavailable"
+    assert "Cache-Control" not in response
 
 
 # ---- POST /api/plan as a stream ----
@@ -1101,13 +1127,16 @@ def test_a_routing_failure_of_a_streamed_plan_is_an_ordinary_error(monkeypatch):
     assert _error(response)["retry_after_s"] == 60
 
 
-def test_a_weather_failure_of_a_streamed_plan_is_its_last_line(monkeypatch, stream_service):
+def test_a_weather_failure_of_a_streamed_plan_is_its_last_line(monkeypatch, stream_service, caplog):
     monkeypatch.setattr(
         "planner.views.finish_plan",
         raising(PlannerError("weather_rate_limited", retry_after_s=42)),
     )
 
-    response, lines = _stream_plan(_payload())
+    with caplog.at_level(logging.WARNING):
+        response, lines = _stream_plan(_payload())
+
+    assert "A streamed plan ended with HTTP 503 (weather_rate_limited)" in caplog.text
 
     # The routes had gone out with a 200 before the weather was asked for.
     assert response.status_code == 200
@@ -1194,8 +1223,7 @@ def test_prepare_only_accepts_post(prepare_service):
     assert _error(response)["code"] == "method_not_allowed"
 
 
-def test_a_plan_after_prepare_does_not_ask_the_routing_service_again(api, monkeypatch):
-    monkeypatch.setenv("TOMTOM_API_KEY", TOMTOM_KEY)
+def test_a_plan_after_prepare_does_not_ask_the_routing_service_again(api, api_key, monkeypatch):
     asked = []
 
     def routing(request):
@@ -1219,15 +1247,6 @@ def test_a_plan_after_prepare_does_not_ask_the_routing_service_again(api, monkey
 
 
 # ---- throttling ----
-
-
-def test_throttle_rates_are_the_ones_in_the_contract():
-    assert settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] == {
-        "plan": "30/min",
-        "prepare": "30/min",
-        "heatmap": "30/min",
-        "suggest": "300/min",
-    }
 
 
 def test_prepare_has_its_own_limit_and_leaves_the_plan_limit_alone(

@@ -1,6 +1,7 @@
 """Open-Meteo forecast client, with HTTP mocked by ``responses``."""
 
 import json
+import logging
 from datetime import UTC, datetime, timedelta, timezone
 from types import SimpleNamespace
 from urllib.parse import parse_qsl, urlsplit
@@ -110,7 +111,7 @@ def _urls(api) -> list[tuple[str, str]]:
 # ---- the request ----
 
 
-def test_post_body_matches_the_plan(api):
+def test_post_body_holds_the_points_the_hourly_values_the_units_and_the_window(api):
     _serve(api)
 
     open_meteo.fetch_hourly([CHICAGO, DENVER], START, END)
@@ -525,3 +526,57 @@ def test_fewer_series_than_points_is_weather_unavailable(api):
         open_meteo.fetch_hourly([CHICAGO, DENVER, (40.015, -105.2705)], START, END)
 
     assert raised.value.code == "weather_unavailable"
+
+
+# ---- what the log keeps of a failure ----
+
+
+def _warnings(caplog) -> list[str]:
+    """Return the client's warnings. None of them may hold an address or an answer's text."""
+    assert DIRECT_URL not in caplog.text
+    assert "hand-made answer" not in caplog.text
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == open_meteo.__name__ and record.levelno == logging.WARNING
+    ]
+
+
+def test_a_wait_for_a_rate_limit_is_logged_with_its_status(api, caplog):
+    api.add(
+        responses.POST,
+        DIRECT_URL,
+        status=429,
+        headers={"Retry-After": "2"},
+        body="hand-made answer",
+    )
+    _serve(api)
+
+    open_meteo.fetch_hourly([CHICAGO], START, END)
+
+    assert _warnings(caplog) == [
+        "The weather request was rate limited (HTTP 429). Waiting 2 s to ask once more."
+    ]
+
+
+def test_a_post_sent_again_as_a_get_is_logged_with_its_status(api, caplog):
+    api.add(responses.POST, DIRECT_URL, status=400, body="hand-made answer")
+    _serve(api, method=responses.GET)
+
+    open_meteo.fetch_hourly([CHICAGO], START, END)
+
+    assert _warnings(caplog) == [
+        "The weather request was rejected as a POST (HTTP 400). Sending it again as a GET."
+    ]
+
+
+@pytest.mark.parametrize("status", [404, 500])
+def test_a_failure_by_http_status_is_logged_with_that_status(api, caplog, status):
+    api.add(responses.POST, DIRECT_URL, status=status, body="hand-made answer")
+
+    with pytest.raises(PlannerError):
+        open_meteo.fetch_hourly([CHICAGO], START, END)
+
+    assert _warnings(caplog) == [
+        f"The weather request failed (HTTP {status}). Reporting the weather as unavailable."
+    ]

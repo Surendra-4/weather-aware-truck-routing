@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import unicodedata
 
 import requests
@@ -9,6 +10,8 @@ import requests
 from planner.domain.constants import SUGGEST_COUNTRIES, SUGGEST_LIMIT
 from planner.domain.models import Place
 from planner.errors import PlannerError
+
+logger = logging.getLogger(__name__)
 
 URL = "https://photon.komoot.io/api/"
 TIMEOUT_S = 3
@@ -50,6 +53,7 @@ def suggest(query: str) -> list[Place]:
         response = requests.get(URL, params=params, headers=HEADERS, timeout=TIMEOUT_S)
         if response.status_code == 400:
             # Photon rejected the bounding box: ask without it and filter by country below.
+            logger.warning("Photon answered HTTP 400. Asking again without the bounding box.")
             del params["bbox"]
             response = requests.get(URL, params=params, headers=HEADERS, timeout=TIMEOUT_S)
         if response.status_code != 200:
