@@ -873,7 +873,6 @@ button:focus-visible {
   }
 
   .map-overlay-bottom {
-    bottom: 8px;
     max-width: calc(100% - 16px);
   }
 
