@@ -1,2 +1,11 @@
 import { useEffect, useState } from 'react'
-export function useDebouncedValue<T>(value: T, delay = 250) { const [debounced,setDebounced]=useState(value); useEffect(()=>{const id=setTimeout(()=>setDebounced(value),delay); return()=>clearTimeout(id)},[value,delay]); return debounced }
+
+/** The value as it was once it had stopped changing for `delayMs`. */
+export function useDebouncedValue<T>(value: T, delayMs = 250): T {
+  const [debounced, setDebounced] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delayMs)
+    return () => clearTimeout(timer)
+  }, [value, delayMs])
+  return debounced
+}

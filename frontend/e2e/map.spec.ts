@@ -31,6 +31,19 @@ test('the map loads a real MapLibre canvas without console errors', async ({ pag
   expect(errors).toEqual([])
 })
 
+test('the page opens with the trip form, the map and the data credits', async ({ page }) => {
+  await openApp(page)
+
+  await expect(page).toHaveTitle('Weather-Aware Truck Routing')
+  await expect(page.getByRole('heading', { name: 'Weather-Aware Truck Routing' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Plan trip' })).toBeEnabled()
+  await expect(page.locator('.attribution')).toContainText('Routes © TomTom')
+  await expect(page.getByRole('link', { name: 'Open-Meteo.com' })).toHaveAttribute(
+    'href',
+    'https://open-meteo.com/',
+  )
+})
+
 test('the legend names all five levels and the heatmap ramp', async ({ page }) => {
   await openApp(page)
 

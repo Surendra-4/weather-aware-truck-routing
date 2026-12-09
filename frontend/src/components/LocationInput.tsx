@@ -1,12 +1,126 @@
-import { useEffect, useState } from 'react'
-import { useLocationSuggest } from '../hooks/useLocationSuggest'
+import { useState, type KeyboardEvent } from 'react'
 import type { Place } from '../api/types'
-export function LocationInput({label,value,onChange,required=true}:{label:string;value:Place|null;onChange:(place:Place|null)=>void;required?:boolean}){
-  const [text,setText]=useState(value?.label||'')
-  const [open,setOpen]=useState(false)
-  const {results,loading}=useLocationSuggest(text)
-  useEffect(()=>{ if(value && value.label !== text) setText(value.label) },[value, text])
-  const choose=(p:Place)=>{setText(p.label);onChange(p);setOpen(false)}
-  const resolveFirst=()=>{ if(!value && results[0]) choose(results[0]); else setOpen(false) }
-  return <div className="field location-field"><label>{label}{required?' *':''}</label><input aria-label={label} value={text} onChange={e=>{setText(e.target.value);onChange(null);setOpen(true)}} onFocus={()=>setOpen(true)} onBlur={resolveFirst} onKeyDown={e=>{if(e.key==='ArrowDown'&&results[0]){e.preventDefault();choose(results[0])}if(e.key==='Enter'){e.preventDefault();resolveFirst()}}} placeholder="City or address" autoComplete="off" />{open&&text.trim().length>=3&&(loading||results.length>0)&&<ul className="suggestions" role="listbox">{loading?<li>Searching…</li>:results.map((r)=><li key={`${r.lat}:${r.lon}`} role="option" onMouseDown={()=>choose(r)}>{r.label}</li>)}</ul>}</div>
+import { SUGGEST_MIN_CHARS, useLocationSuggest } from '../hooks/useLocationSuggest'
+
+interface LocationInputProps {
+  /** Used for the input's id and for the ids of its list and options. */
+  id: string
+  label: string
+  /** What is in the box. */
+  text: string
+  /** True once a suggestion has been chosen for this text. */
+  picked: boolean
+  error?: string
+  onTextChange: (text: string) => void
+  onPick: (place: Place) => void
+}
+
+/**
+ * A place field with suggestions, built as an ARIA combobox.
+ *
+ * Arrow keys move through the list, Enter chooses the highlighted place and
+ * Escape closes the list. Leaving the field never chooses anything by itself:
+ * text that was typed but not picked is resolved when the form is submitted.
+ */
+export function LocationInput({
+  id,
+  label,
+  text,
+  picked,
+  error,
+  onTextChange,
+  onPick,
+}: LocationInputProps) {
+  const [open, setOpen] = useState(false)
+  const [highlighted, setHighlighted] = useState(0)
+  // Nothing is searched once a place has been picked for the text in the box.
+  const { results, loading } = useLocationSuggest(picked ? '' : text)
+
+  const listId = `${id}-list`
+  const showList = open && !picked && text.trim().length >= SUGGEST_MIN_CHARS
+  const active = Math.min(highlighted, results.length - 1)
+
+  const choose = (place: Place) => {
+    onPick(place)
+    setOpen(false)
+  }
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') {
+      setOpen(false)
+      return
+    }
+    if (!showList || results.length === 0) {
+      if (event.key === 'ArrowDown') setOpen(true)
+      return
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setHighlighted((active + 1) % results.length)
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setHighlighted((active - 1 + results.length) % results.length)
+    } else if (event.key === 'Enter') {
+      // Enter picks the highlighted place instead of submitting the form.
+      event.preventDefault()
+      choose(results[active])
+    }
+  }
+
+  return (
+    <div className="field location-field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        role="combobox"
+        aria-expanded={showList}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={
+          showList && results.length > 0 ? `${id}-option-${active}` : undefined
+        }
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        value={text}
+        placeholder="City or address"
+        autoComplete="off"
+        onChange={(event) => {
+          onTextChange(event.target.value)
+          setHighlighted(0)
+          setOpen(true)
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={onKeyDown}
+      />
+      {showList && (
+        <ul id={listId} className="suggestions" role="listbox" aria-label={`${label} suggestions`}>
+          {loading && <li className="suggestions-note">Searching…</li>}
+          {!loading && results.length === 0 && (
+            <li className="suggestions-note">No places found</li>
+          )}
+          {results.map((place, index) => (
+            <li
+              key={`${place.label}:${place.lat}:${place.lon}`}
+              id={`${id}-option-${index}`}
+              role="option"
+              aria-selected={index === active}
+              className={index === active ? 'active' : undefined}
+              // Keep focus in the input, so the click is not lost to the blur that closes the list.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => choose(place)}
+              onMouseEnter={() => setHighlighted(index)}
+            >
+              {place.label}
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && (
+        <p id={`${id}-error`} className="field-error">
+          {error}
+        </p>
+      )}
+    </div>
+  )
 }

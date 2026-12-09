@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { debugState, heatmapFixture, mapView, nextFrame, openApp, planFixture, planTrip } from './helpers'
+import {
+  debugState,
+  heatmapFixture,
+  mapView,
+  nextFrame,
+  openApp,
+  planFixture,
+  planTrip,
+} from './helpers'
 
 const cells = planFixture.heatmap.points.length
 const atHour = (hour: number) => heatmapFixture.severity.map((row) => row[hour])

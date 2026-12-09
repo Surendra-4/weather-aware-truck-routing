@@ -7,7 +7,9 @@ const start = '2026-12-08T20:00:00Z'
 function renderSlider(props: Partial<Parameters<typeof ForecastSlider>[0]> = {}) {
   const onHour = vi.fn()
   const onHeatmapVisible = vi.fn()
-  render(<ForecastSlider start={start} onHour={onHour} onHeatmapVisible={onHeatmapVisible} {...props} />)
+  render(
+    <ForecastSlider start={start} onHour={onHour} onHeatmapVisible={onHeatmapVisible} {...props} />,
+  )
   return { onHour, onHeatmapVisible }
 }
 

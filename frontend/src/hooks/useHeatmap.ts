@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchHeatmap } from '../api/client'
+import { useCallback, useEffect, useState } from 'react'
+import { fetchHeatmap, isAbortError } from '../api/client'
 import { ApiError, type HeatmapResponse, type TripPlan } from '../api/types'
 
 /** A heatmap answers in about a second. Past this, the request is treated as lost. */
@@ -24,17 +24,11 @@ export async function fetchHeatmapWithRetry(
     signal.addEventListener('abort', stop)
     const timer = setTimeout(stop, HEATMAP_ATTEMPT_TIMEOUT_MS)
     try {
-      return await fetchHeatmap(
-        {
-          start: plan.heatmap.start,
-          hours: 48,
-          load_lb: plan.trip.load_lb,
-          points: plan.heatmap.points,
-        },
-        attemptController.signal,
-      )
+      return await fetchHeatmap(plan.heatmap, plan.trip.load_lb, attemptController.signal)
     } catch (error) {
-      const lost = error instanceof ApiError && error.code === 'network_error'
+      // "Lost" covers a network failure and our own timeout, which aborts the attempt.
+      const lost =
+        isAbortError(error) || (error instanceof ApiError && error.code === 'network_error')
       if (signal.aborted || !lost || attempt >= ATTEMPTS) throw error
     } finally {
       clearTimeout(timer)
@@ -43,43 +37,37 @@ export async function fetchHeatmapWithRetry(
   }
 }
 
+interface Outcome {
+  plan: TripPlan
+  data: HeatmapResponse | null
+  error: Error | null
+}
+
 /**
  * The heatmap for the current plan. Its state is independent of the plan's:
  * if it fails, the routes stay on screen and `retry` asks again.
  */
 export function useHeatmap(plan: TripPlan | null) {
-  const [data, setData] = useState<HeatmapResponse | null>(null)
-  const [error, setError] = useState<Error | null>(null)
-  // Counts requests, so an answer for an earlier plan or attempt is ignored.
-  const requestId = useRef(0)
-
-  const load = useCallback((activePlan: TripPlan, id: number) => {
-    const controller = new AbortController()
-    fetchHeatmapWithRetry(activePlan, controller.signal)
-      .then((result) => {
-        if (requestId.current === id) setData(result)
-      })
-      .catch((failure: Error) => {
-        if (requestId.current === id && !controller.signal.aborted) setError(failure)
-      })
-    return controller
-  }, [])
-
-  const retry = useCallback(() => {
-    if (!plan) return
-    requestId.current += 1
-    setError(null)
-    load(plan, requestId.current)
-  }, [load, plan])
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    requestId.current += 1
-    setData(null)
-    setError(null)
     if (!plan) return
-    const controller = load(plan, requestId.current)
+    const controller = new AbortController()
+    fetchHeatmapWithRetry(plan, controller.signal)
+      .then((data) => setOutcome({ plan, data, error: null }))
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) setOutcome({ plan, data: null, error })
+      })
     return () => controller.abort()
-  }, [load, plan])
+  }, [plan, attempt])
 
-  return { data, error, retry }
+  const retry = useCallback(() => {
+    setOutcome(null)
+    setAttempt((count) => count + 1)
+  }, [])
+
+  // An outcome for an earlier plan is ignored: this plan's heatmap is still loading.
+  const current = outcome !== null && outcome.plan === plan ? outcome : null
+  return { data: current?.data ?? null, error: current?.error ?? null, retry }
 }

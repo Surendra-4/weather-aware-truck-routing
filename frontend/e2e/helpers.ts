@@ -19,11 +19,36 @@ declare global {
   }
 }
 
-const json = (body: unknown, status = 200) => ({
+export const json = (body: unknown, status = 200) => ({
   status,
   contentType: 'application/json',
   body: JSON.stringify(body),
 })
+
+/** An error answer in the API's envelope. */
+export const apiError = (
+  status: number,
+  code: string,
+  message: string,
+  extra: { details?: Record<string, string>; retry_after_s?: number | null } = {},
+) =>
+  json(
+    {
+      error: {
+        code,
+        message,
+        details: extra.details ?? {},
+        retry_after_s: extra.retry_after_s ?? null,
+      },
+    },
+    status,
+  )
+
+const places = [planFixture.trip.origin, planFixture.trip.destination].map((place) => ({
+  label: place.label,
+  lat: place.lat,
+  lon: place.lon,
+}))
 
 /** Answer every API call from the fixtures. No test reaches a real provider. */
 export async function mockApi(page: Page): Promise<void> {
@@ -31,23 +56,15 @@ export async function mockApi(page: Page): Promise<void> {
     route.fulfill(json({ status: 'ok', time: '2026-12-08T20:00:00Z' })),
   )
   await page.route('**/api/geocode/suggest**', (route) =>
-    route.fulfill(
-      json({
-        query: 'fix',
-        source: 'photon',
-        results: [planFixture.trip.origin, planFixture.trip.destination].map((place) => ({
-          label: place.label,
-          lat: place.lat,
-          lon: place.lon,
-        })),
-      }),
-    ),
+    route.fulfill(json({ query: 'fix', source: 'photon', results: places })),
   )
   await page.route('**/api/plan', (route) => route.fulfill(json(planFixture)))
   await page.route('**/api/heatmap', (route) => route.fulfill(json(heatmapFixture)))
 }
 
 export const mapView = (page: Page) => page.locator('.map-view')
+export const placeInput = (page: Page, label: 'Origin' | 'Destination') =>
+  page.getByRole('combobox', { name: label })
 
 /** Open the app and wait until the map has loaded its style and layers. */
 export async function openApp(page: Page): Promise<void> {
@@ -56,18 +73,21 @@ export async function openApp(page: Page): Promise<void> {
   await expect(mapView(page)).toHaveAttribute('data-map-ready', 'true')
 }
 
-/** Fill the form the way a driver would and wait for the plan and its heatmap. */
-export async function planTrip(page: Page): Promise<void> {
+/** Type in both place fields and pick a suggestion for each, as a driver would. */
+export async function fillPlaces(page: Page): Promise<void> {
   for (const [label, option] of [
     ['Origin', 0],
     ['Destination', 1],
   ] as const) {
-    const input = page.getByLabel(label)
-    await input.click()
-    await input.pressSequentially('fix')
-    await page.locator('.suggestions [role=option]').nth(option).dispatchEvent('mousedown')
+    await placeInput(page, label).pressSequentially('fix')
+    await page.getByRole('option').nth(option).click()
   }
-  await page.getByRole('button', { name: 'Plan my route' }).click()
+}
+
+/** Fill the form, submit it, and wait for the plan and its heatmap. */
+export async function planTrip(page: Page): Promise<void> {
+  await fillPlaces(page)
+  await page.getByRole('button', { name: 'Plan trip' }).click()
   await expect(page.locator('.route-card')).toHaveCount(planFixture.routes.length)
   await expect(mapView(page)).toHaveAttribute(
     'data-heatmap-points',
@@ -84,7 +104,9 @@ export function debugState(page: Page): Promise<MapDebugState> {
 export function nextFrame(page: Page): Promise<void> {
   return page.evaluate(
     () =>
-      new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
   )
 }
 
