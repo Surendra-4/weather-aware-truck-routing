@@ -32,8 +32,11 @@ import {
 } from './heatmapLayer'
 import { initialStyle, isE2E, rasterFallbackStyle } from './mapStyle'
 import {
+  BADGE_KEEPOUTS,
   ROUTES_SOURCE,
   badgeCheckpoint,
+  badgeKeepoutLayer,
+  badgeKeepouts,
   placePin,
   routeBadge,
   routeCollection,
@@ -81,6 +84,8 @@ const DEFAULT_ZOOM = 3.6
 const MAX_HOUR = 48
 /** Cell size assumed until the first heatmap grid arrives. */
 const DEFAULT_CELL_SIZE_M = 24_000
+/** Where the page shows a badge's letter without its figures (the same width as in App.css). */
+const LETTER_ONLY_BADGES = '(max-width: 1023px)'
 /** Pixels a route badge floats above its checkpoint. */
 const BADGE_OFFSET: [number, number] = [0, -14]
 /** The place label layer exists only when the basemap has fonts. */
@@ -430,12 +435,14 @@ export class MapController {
     map.addSource(ROUTES_SOURCE, { type: 'geojson', data: routeCollection([]) })
     map.addSource(CHECKPOINTS_SOURCE, { type: 'geojson', data: checkpointCollection([]) })
     map.addSource(PLACES_SOURCE, { type: 'geojson', data: placeCollection(null) })
+    map.addSource(BADGE_KEEPOUTS, { type: 'geojson', data: badgeKeepouts([], false) })
 
     for (const layer of routeLayers(this.selected)) map.addLayer(layer)
     for (const layer of checkpointLayers(this.selected)) map.addLayer(layer)
     if (font) {
       for (const layer of etaLabelLayers(this.selected, font)) map.addLayer(layer)
       map.addLayer(placeLabelLayer(this.selected, font))
+      map.addLayer(badgeKeepoutLayer(font))
     }
     map.addLayer(heatmapLayer(this.cellSizeM), firstSymbolLayer ?? routeLayerIds[0])
     map.setLayoutProperty(HEAT_LAYER, 'visibility', this.heatVisible ? 'visible' : 'none')
@@ -446,6 +453,8 @@ export class MapController {
     this.source(ROUTES_SOURCE)?.setData(routeCollection(routes))
     this.source(CHECKPOINTS_SOURCE)?.setData(checkpointCollection(routes))
     this.source(PLACES_SOURCE)?.setData(placeCollection(this.plan))
+    const letterOnly = window.matchMedia?.(LETTER_ONLY_BADGES).matches ?? false
+    this.source(BADGE_KEEPOUTS)?.setData(badgeKeepouts(routes, letterOnly))
     this.drawMarkers()
     this.applySelection()
     if (fit && routes.length) this.fitToRoutes()

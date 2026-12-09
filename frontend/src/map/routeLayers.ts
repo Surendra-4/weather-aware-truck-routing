@@ -1,4 +1,4 @@
-import type { Feature, FeatureCollection, LineString } from 'geojson'
+import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
 import type { ExpressionSpecification, FilterSpecification, LayerSpecification } from 'maplibre-gl'
 import type { Checkpoint, RiskLevel, RoutePlan } from '../api/types'
 import { formatDuration, formatMiles } from '../lib/format'
@@ -6,6 +6,8 @@ import { riskLabels } from '../lib/risk'
 import { INK, levelColor } from './colors'
 
 export const ROUTES_SOURCE = 'routes'
+/** Source and layer that hold each badge's place among the map's labels. */
+export const BADGE_KEEPOUTS = 'badge-keepouts'
 
 /** Route layer ids, bottom to top. */
 export const routeLayerIds = [
@@ -116,6 +118,53 @@ export function badgeCheckpoint(route: RoutePlan): Checkpoint {
   )
 }
 
+/** The figures a badge shows beside its letter. */
+function badgeFigures(route: RoutePlan): string {
+  return `${formatDuration(route.duration_s)} · ${formatMiles(route.distance_mi)}`
+}
+
+/**
+ * One point per badge, with text about as wide as the badge is on screen: the
+ * letter alone where the page shows only the letter. The map never shows this
+ * text. It only takes the badge's place when the map sets out its labels, so
+ * no time label is put where a badge will cover it.
+ */
+export function badgeKeepouts(
+  routes: RoutePlan[],
+  letterOnly: boolean,
+): FeatureCollection<Point, { text: string }> {
+  return {
+    type: 'FeatureCollection',
+    features: routes.map((route) => {
+      const at = badgeCheckpoint(route)
+      return {
+        type: 'Feature',
+        properties: { text: letterOnly ? route.id : `${route.id}    ${badgeFigures(route)}` },
+        geometry: { type: 'Point', coordinates: [at.lon, at.lat] },
+      }
+    }),
+  }
+}
+
+/** The unseen text of `badgeKeepouts`, set where a badge floats: above its checkpoint. */
+export function badgeKeepoutLayer(font: string[]): LayerSpecification {
+  return {
+    id: BADGE_KEEPOUTS,
+    type: 'symbol',
+    source: BADGE_KEEPOUTS,
+    layout: {
+      'text-field': ['get', 'text'],
+      'text-font': font,
+      'text-size': 13,
+      'text-anchor': 'bottom',
+      'text-offset': [0, -1.1],
+      'text-padding': 8,
+      'text-allow-overlap': true,
+    },
+    paint: { 'text-color': 'rgba(0, 0, 0, 0)' },
+  }
+}
+
 /** A clickable badge with the route letter, travel time and distance. */
 export function routeBadge(route: RoutePlan, onSelect: (routeId: string) => void): HTMLElement {
   const badge = document.createElement('button')
@@ -134,7 +183,7 @@ export function routeBadge(route: RoutePlan, onSelect: (routeId: string) => void
 
   const text = document.createElement('span')
   text.className = 'route-badge-text'
-  text.textContent = `${formatDuration(route.duration_s)} · ${formatMiles(route.distance_mi)}`
+  text.textContent = badgeFigures(route)
 
   badge.append(letter, text)
   badge.addEventListener('click', (event) => {
