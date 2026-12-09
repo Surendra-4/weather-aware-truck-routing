@@ -21,9 +21,20 @@ fail() {
   exit 1
 }
 
+# Placeholder text copied from an example file is never a usable value.
+is_placeholder() {
+  case "$1" in
+    your-*|generated-in-*|*your-worker.workers.dev*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 require_var() {
   local name="$1"
   [[ -n "${!name:-}" ]] || fail "$name is required in .env"
+  if is_placeholder "${!name}"; then
+    fail "$name in .env still holds placeholder text. Put the real value there."
+  fi
 }
 
 set_env_value() {
@@ -44,7 +55,7 @@ set_env_value() {
 }
 
 ensure_relay_key() {
-  if [[ -z "${WEATHER_RELAY_KEY:-}" ]]; then
+  if [[ -z "${WEATHER_RELAY_KEY:-}" ]] || is_placeholder "$WEATHER_RELAY_KEY"; then
     WEATHER_RELAY_KEY="$(openssl rand -hex 24)" || fail 'openssl could not generate WEATHER_RELAY_KEY'
     set_env_value WEATHER_RELAY_KEY "$WEATHER_RELAY_KEY"
     export WEATHER_RELAY_KEY
@@ -52,7 +63,7 @@ ensure_relay_key() {
 }
 
 ensure_django_secret() {
-  if [[ -z "${PROD_DJANGO_SECRET_KEY:-}" ]]; then
+  if [[ -z "${PROD_DJANGO_SECRET_KEY:-}" ]] || is_placeholder "$PROD_DJANGO_SECRET_KEY"; then
     PROD_DJANGO_SECRET_KEY="$(openssl rand -hex 32)" || fail 'openssl could not generate PROD_DJANGO_SECRET_KEY'
     set_env_value PROD_DJANGO_SECRET_KEY "$PROD_DJANGO_SECRET_KEY"
     export PROD_DJANGO_SECRET_KEY
@@ -64,7 +75,9 @@ run_wrangler() {
 }
 
 run_vercel() {
-  (cd "$ROOT_DIR" && npx vercel@latest "$@" "${VERCEL_SCOPE_ARGS[@]}")
+  # The ${array[@]+...} form is needed on bash 3.2 (the macOS default), where
+  # expanding an empty array under `set -u` is an "unbound variable" error.
+  (cd "$ROOT_DIR" && npx vercel@latest "$@" ${VERCEL_SCOPE_ARGS[@]+"${VERCEL_SCOPE_ARGS[@]}"})
 }
 
 extract_workers_url() {
@@ -129,6 +142,15 @@ extract_deployment_url() {
   printf '%s\n' "$1" | grep -Eo 'https://[A-Za-z0-9._-]+\.vercel\.app' | tail -n 1 || true
 }
 
+# This project's health endpoint answers {"status": "ok", "time": "..."}.
+# Checking for both fields stops the frontend from being pointed at an address
+# that belongs to another project.
+api_answers() {
+  local api_domain="$1" body
+  body="$(curl -fsS --max-time 30 "https://$api_domain/api/health" 2>/dev/null || true)"
+  [[ "$body" == *'"status"'* && "$body" == *'"time"'* ]]
+}
+
 write_frontend_rewrite() {
   local api_domain="$1" config="$ROOT_DIR/frontend/vercel.json"
   python3 - "$config" "$api_domain" <<'PY'
@@ -182,6 +204,8 @@ run_api() {
   fi
   api_domain="$(extract_project_domain "$inspect_output" truck-weather-routing-api)"
   [[ -n "$api_domain" ]] || fail 'could not find the API alias in Vercel inspect output'
+  api_answers "$api_domain" \
+    || fail "https://$api_domain/api/health did not answer like this API. See PLAN.md section 9.6 (Django not detected, or deployment protection)."
   API_DOMAIN="https://$api_domain"
   export API_DOMAIN
   write_frontend_rewrite "$api_domain"
@@ -201,8 +225,9 @@ except (OSError, json.JSONDecodeError):
     raise SystemExit(0)
 for rewrite in data.get("rewrites", []):
     destination = rewrite.get("destination", "")
-    if destination.startswith("https://"):
-        print(destination.removeprefix("https://").split("/", 1)[0])
+    host = destination.removeprefix("https://").split("/", 1)[0]
+    if destination.startswith("https://") and not host.endswith(".invalid"):
+        print(host)
         break
 PY
 }
@@ -218,6 +243,8 @@ run_frontend() {
   fi
   [[ -n "$api_domain" ]] || fail 'the API domain is missing. Deploy the API first.'
   api_domain="${api_domain#https://}"
+  api_answers "$api_domain" \
+    || fail "https://$api_domain/api/health did not answer like this API. Run ./scripts/deploy.sh api first."
   write_frontend_rewrite "$api_domain"
 
   local deploy_output deployment_url inspect_output app_domain
