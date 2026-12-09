@@ -1,14 +1,28 @@
 # Walkthrough
 
-This walkthrough describes the user journey and the files that implement each step. The screenshot capture test is intended to run against the deployed URL once deployment credentials are available. It saves the empty form, a real trip, an open checkpoint, heatmap hours 0 and 24, and the narrow-screen view under `docs/screenshots/`.
+This walkthrough describes the user journey and the files that implement each step. The screenshots were taken from the production build with real TomTom routes and real Open-Meteo weather for Chicago to Denver on 9 December 2026.
 
 ## Guided tour
 
-1. Open the app and enter an origin, destination, departure time, cargo weight, and sampling interval. Location suggestions are debounced and keyboard accessible.
-2. Submit the trip. The recommendation banner explains the deciding risk and time criteria. Route cards show distance, travel time, recommendation status, and worst risk.
-3. Select a route card. The checkpoint table updates to show each mile, ETA, wind, gust, rain, snow, and risk level. Selecting a row opens the checkpoint details on the map.
-4. Use the forecast slider to move from departure through 48 hours. The heatmap severity updates along the corridor while the route and checkpoint layers remain visible.
-5. On a narrow screen, the map and results become a scrollable sheet. The same form controls and keyboard interactions remain available.
+1. Open the app and enter an origin, destination, departure time, cargo weight, and sampling interval. Type at least three letters in a place field and pick a suggestion.
+
+   ![The trip form beside the empty map](screenshots/01-form.png)
+
+2. Submit the trip. The recommendation banner names the recommended route and lists the criteria that decided it. Route cards show distance, travel time and worst risk level. On the map each route is coloured by risk level along its length, the selected route is drawn wider with its checkpoints and their ETAs, and a badge on each route gives its letter, travel time and distance.
+
+   ![Three routes coloured by risk level with the recommendation and route cards](screenshots/02-results.png)
+
+3. Select a route by clicking its card, its line on the map, or its badge. The checkpoint table follows the selection. Click a table row or a checkpoint on the map to open its popup: mile, ETA, wind, gust, rain, snow, the level, and which factor set it. When a load rule raised the level the popup says so, as here, where a 39 mph gust is Severe for a 42,000 lb load.
+
+   ![A checkpoint popup showing gust 39.1 mph, Severe, set by wind under load rule L3](screenshots/03-checkpoint.png)
+
+4. Move the forecast slider from departure through 48 hours, or press "Play forecast". The heatmap shows severity along the corridor for that hour, drawn under the routes and under the basemap's place names. "Show heatmap" switches it off.
+
+   ![The heatmap 18 hours after departure](screenshots/04-heatmap-hour-18.png)
+
+5. On a narrow screen the map sits above the results and the route badges shrink to their letters.
+
+   ![The same plan on a phone-sized screen](screenshots/05-phone.png)
 
 ## Code tour
 
@@ -22,8 +36,8 @@ This walkthrough describes the user journey and the files that implement each st
 - Validation and the documented error envelope live in `backend/planner/serializers.py`, `views.py`, and `exceptions.py`.
 - API models and request handling live in `frontend/src/api/`.
 - The form and location combobox live in `frontend/src/components/TripForm.tsx` and `LocationInput.tsx`.
-- Map state is kept by `frontend/src/map/MapController.ts`.
-- Forecast state and labels live in `frontend/src/hooks/useHeatmap.ts`, `map/heatmapFrames.ts`, and `components/ForecastSlider.tsx`.
+- The map is owned by `frontend/src/map/MapController.ts`. Layer definitions live beside it in `routeLayers.ts`, `checkpointLayers.ts` and `heatmapLayer.ts`.
+- The heatmap request lives in `frontend/src/hooks/useHeatmap.ts`, the blending between forecast hours in `map/heatmapFrames.ts`, and the slider in `components/ForecastSlider.tsx`.
 
 ## Three-minute demo script
 
@@ -32,4 +46,4 @@ This walkthrough describes the user journey and the files that implement each st
 - Submit and point to the recommendation banner, then compare the three route cards.
 - Select route B and open a checkpoint row. Read the ETA and raw weather values before naming its risk level.
 - Move the slider to 24 hours and explain that the heatmap shows continuous severity from the same weather thresholds.
-- Resize to a narrow viewport and show that the form, route cards, table, and slider remain usable.
+- Resize to a narrow viewport and show that the map, route cards, table, and slider remain usable.
