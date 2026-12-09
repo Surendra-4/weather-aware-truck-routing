@@ -107,8 +107,12 @@ let loading: Promise<CityIndex> | null = null
  * is called, so it does not hold up the page.
  */
 export function loadCities(): Promise<CityIndex> {
-  loading ??= import('../data/cities.json').then((module) =>
-    buildCityIndex(module.default as unknown as CityData),
-  )
+  loading ??= import('../data/cities.json')
+    .then((module) => buildCityIndex(module.default as unknown as CityData))
+    .catch((error: unknown) => {
+      // Not kept: the next call asks for the file again.
+      loading = null
+      throw error
+    })
   return loading
 }

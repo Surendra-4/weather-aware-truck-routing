@@ -8,14 +8,13 @@ The screenshots are taken from the hosted site with real TomTom routes and real 
 
 ### 1. Enter the trip
 
-The driver enters an origin, a destination, a departure time, the load weight and how often to sample the weather.
+The driver enters an origin, a destination, a departure time, the load weight and how often to sample the weather. The form sits on a dark block at the top of the panel; the answer appears under it on a cream ground.
 
 - Typing two letters in a place field brings up cities at once, the largest first: "chi" leads with Chicago. They come from a list the page holds, so nothing is waited for. Accents need not be typed, "st" and "saint" are the same, and a state after the name ("springfield mo") tells two cities apart.
 - An address or a small town is searched on the server after a short pause in typing, and listed under any cities.
 - Suggestions can be chosen with the mouse or with the arrow keys and Enter.
 - Text that is typed but not picked is resolved to its first suggestion when the form is submitted.
 - The departure defaults to the next quarter hour and can be up to 10 days ahead.
-
 - Each place is pinned on the map as it is picked, and the map goes to it.
 
 ![The trip form beside the empty map](screenshots/01-form.png)
@@ -25,13 +24,13 @@ The driver enters an origin, a destination, a departure time, the load weight an
 Finding three truck routes takes the routing service 3 to 5 seconds, and nothing can be shown before it answers. The page does two things about that.
 
 - **It starts early.** As soon as both places are chosen it asks the server to find the routes. By the time "Plan trip" is pressed most of the wait is usually over, and the plan arrives in about a second.
-- **It shows what is happening.** The panel names the step in hand, "Finding truck routes" and then "Reading the forecast at N checkpoints", and counts the seconds that have passed. The moment the routes are found they are drawn on the map in ink, and listed at their real lengths with empty strips. The plan then colours them in. Nothing shown is an estimate of progress.
+- **It shows what is happening.** The panel names the step in hand, "Finding truck routes" and then "Reading the forecast at N checkpoints", and counts the seconds that have passed. The moment the routes are found they are drawn on the map as empty outlines, and listed at their real lengths with empty strips. The plan then colours them in. Nothing shown is an estimate of progress.
 
 ![The wait: both places pinned, the first step in hand](screenshots/07-waiting.png)
 
 ### 3. Read the recommendation
 
-"Plan trip" returns three truck routes. The block at the top of the result names the recommended route and lists the criteria that decided it, with every route's value, so the choice can be checked. It is drawn open when the route is clear, boxed when the route carries High or Severe miles, and white on black when travel is not advised.
+"Plan trip" returns three truck routes. The block at the top of the result names the recommended route and lists the criteria that decided it, with every route's value, so the choice can be checked. It is drawn open when the route is clear, boxed when the route carries High or Severe miles, and light on dark when travel is not advised.
 
 Under it each route is a strip on one shared mile scale, coloured by risk level in travel order. The strips show where a bad stretch falls and how the routes compare in length, not only how many miles are at each level. The selected route also gives its arrival time, its average risk and the miles at each level.
 

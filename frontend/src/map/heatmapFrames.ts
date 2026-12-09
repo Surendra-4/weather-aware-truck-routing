@@ -1,3 +1,6 @@
+/** The last hour of the forecast: the heatmap runs from hour 0, the departure, to this. */
+export const MAX_HOUR = 48
+
 /**
  * Severity of every grid cell at a fractional hour.
  *

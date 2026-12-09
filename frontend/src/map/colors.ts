@@ -1,8 +1,6 @@
 import type { ExpressionSpecification } from 'maplibre-gl'
 import { riskColors } from '../lib/risk'
 
-export { riskColors }
-
 // The page's neutrals (src/index.css). Map paint cannot read CSS variables.
 export const INK = '#111111'
 export const PAPER = '#ffffff'

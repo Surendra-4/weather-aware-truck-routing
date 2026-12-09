@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { fetchHeatmap, isAbortError } from '../api/client'
+import { fetchHeatmap, isAbortError, networkError } from '../api/client'
 import { ApiError, type HeatmapResponse, type TripPlan } from '../api/types'
 
 /** A heatmap answers in about a second. Past this, the request is treated as lost. */
@@ -29,7 +29,10 @@ export async function fetchHeatmapWithRetry(
       // "Lost" covers a network failure and our own timeout, which aborts the attempt.
       const lost =
         isAbortError(error) || (error instanceof ApiError && error.code === 'network_error')
-      if (signal.aborted || !lost || attempt >= ATTEMPTS) throw error
+      if (signal.aborted || !lost) throw error
+      // Lost for the last time. Our own timeout shows up as an abort, which is
+      // not what happened as far as the driver is concerned.
+      if (attempt >= ATTEMPTS) throw networkError()
     } finally {
       clearTimeout(timer)
       signal.removeEventListener('abort', stop)

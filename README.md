@@ -16,7 +16,7 @@ Enter two places in North America, for example Chicago and Denver, and press "Pl
 - **Checkpoints** show their raw wind, gust, rain and snow values beside the level they produce. Click one on the map or in the table. If a load rule raised the level, it says which.
 - **The forecast slider** moves the heatmap from the departure hour to 48 hours later. "Play forecast" animates it.
 - **Place search** answers as you type. Cities come from a list the page holds, largest first, from the second letter: "chi" shows Chicago at once. Addresses and small towns are searched on the server after a short pause.
-- **While a plan is made** the page shows what is really happening: the step in hand and the seconds that have passed, the two places pinned on the map, then the routes in ink as soon as they are found, then their weather colours.
+- **While a plan is made** the page shows what is really happening: the step in hand and the seconds that have passed, the two places pinned on the map, then the routes as empty outlines as soon as they are found, then their weather colours.
 - **On a phone** the panel becomes a sheet under the map that folds away.
 
 [`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) has a guided tour with screenshots and a tour of the code.

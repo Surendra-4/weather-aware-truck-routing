@@ -14,11 +14,9 @@ export const EARTH_LAYER = 'earth'
 const strength: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 6, 0.85, 11, 0.45]
 
 /**
- * The land in its natural colours, under everything else on the map. The
- * owner chose this strength from three, knowing its price: the pale green of
- * a calm forecast is harder to tell from green country than it was from grey.
- * Routes keep their ink casing and labels their paper halo, so both still
- * stand clear of it.
+ * The land in its natural colours, under everything else on the map. At this
+ * strength the pale green of a calm forecast is close to green country, so
+ * routes keep their ink casing and labels their paper halo to stand clear of it.
  */
 export const earthLayer: LayerSpecification = {
   id: EARTH_LAYER,

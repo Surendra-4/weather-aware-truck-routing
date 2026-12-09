@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import plan from '../../e2e/fixtures/plan.json'
-import { fetchHeatmap } from '../api/client'
+import { NETWORK_MESSAGE, fetchHeatmap } from '../api/client'
 import { ApiError, type HeatmapResponse, type TripPlan } from '../api/types'
 import { HEATMAP_ATTEMPT_TIMEOUT_MS, fetchHeatmapWithRetry } from './useHeatmap'
 
@@ -71,6 +71,23 @@ it('abandons a request that gets no answer and sends it again', async () => {
   await vi.advanceTimersByTimeAsync(HEATMAP_ATTEMPT_TIMEOUT_MS)
 
   await expect(result).resolves.toBe(answer)
+  expect(mocked).toHaveBeenCalledTimes(2)
+})
+
+it('reports a request that stalls twice as an unreachable server, in words for the driver', async () => {
+  vi.useFakeTimers()
+  const stalls = (_grid: unknown, _load: unknown, signal?: AbortSignal) =>
+    new Promise<HeatmapResponse>((_resolve, reject) => {
+      signal?.addEventListener('abort', () => reject(aborted()))
+    })
+  mocked.mockImplementationOnce(stalls).mockImplementationOnce(stalls)
+
+  const result = fetchHeatmapWithRetry(fixture, new AbortController().signal)
+  const outcome = result.catch((error: unknown) => error)
+  await vi.advanceTimersByTimeAsync(HEATMAP_ATTEMPT_TIMEOUT_MS * 2)
+
+  // Not the browser's "The operation was aborted.": the driver did not abort anything.
+  expect(await outcome).toMatchObject({ code: 'network_error', message: NETWORK_MESSAGE })
   expect(mocked).toHaveBeenCalledTimes(2)
 })
 

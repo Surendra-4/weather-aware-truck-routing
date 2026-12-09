@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { choosePlace } from './helpers'
 
 // Takes the pictures used in README.md and docs/WALKTHROUGH.md from a running
 // site with real providers:
@@ -8,12 +9,6 @@ import { expect, test, type Page } from '@playwright/test'
 const OUT = '../docs/screenshots'
 
 test.use({ timezoneId: 'America/Chicago', locale: 'en-US' })
-
-async function choosePlace(page: Page, label: string, text: string): Promise<void> {
-  const input = page.getByRole('combobox', { name: label })
-  await input.pressSequentially(text, { delay: 40 })
-  await page.getByRole('option').first().click()
-}
 
 async function planChicagoToDenver(page: Page, waiting?: string): Promise<void> {
   await choosePlace(page, 'Origin', 'Chicago')

@@ -1,4 +1,5 @@
 import type { Checkpoint, RoutePlan, RoutePreview } from '../api/types'
+import { formatMileNumber } from '../lib/format'
 import { RouteCard, RouteHead } from './RouteCard'
 
 interface RouteListProps {
@@ -28,7 +29,7 @@ function MileRuler({ scaleMi }: { scaleMi: number }) {
           className={mile / scaleMi > RULER_FLIP_LABEL ? 'flipped' : undefined}
           style={{ left: `${(mile / scaleMi) * 100}%` }}
         >
-          {mile.toLocaleString('en-US')}
+          {formatMileNumber(mile)}
           {mile === 0 && ' mi'}
         </span>
       ))}

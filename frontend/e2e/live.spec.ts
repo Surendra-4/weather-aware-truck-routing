@@ -1,15 +1,9 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { choosePlace } from './helpers'
 
 // Runs against the deployed site with real providers:
 //   E2E_BASE_URL=https://<app-domain> npm run e2e:live
 // It reads only the page itself, because the live build has no test hook.
-
-async function choosePlace(page: Page, label: string, text: string): Promise<void> {
-  const input = page.getByRole('combobox', { name: label })
-  await input.pressSequentially(text, { delay: 40 })
-  await page.getByRole('option').first().click()
-  await expect(input).not.toHaveValue(text)
-}
 
 test('@live a real trip is planned, drawn and animated on the hosted site', async ({ page }) => {
   test.setTimeout(120_000)

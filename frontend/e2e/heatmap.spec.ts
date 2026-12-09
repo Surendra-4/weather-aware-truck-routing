@@ -79,6 +79,19 @@ test('the heatmap can be switched off and on', async ({ page }) => {
   expect((await debugState(page)).heatmapVisible).toBe(true)
 })
 
+test('a new plan shows its heatmap again, as its ticked box says', async ({ page }) => {
+  const toggle = page.getByLabel('Show heatmap')
+  await toggle.uncheck()
+  expect((await debugState(page)).heatmapVisible).toBe(false)
+
+  // The same trip planned once more. The slider starts afresh, ticked.
+  await page.getByRole('button', { name: 'Plan trip' }).click()
+  await expect(mapView(page)).toHaveAttribute('data-heatmap-points', String(cells))
+
+  await expect(page.getByLabel('Show heatmap')).toBeChecked()
+  expect((await debugState(page)).heatmapVisible).toBe(true)
+})
+
 test('play advances the forecast, pause holds it, and moving the slider stops playback', async ({
   page,
 }) => {

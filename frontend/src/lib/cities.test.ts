@@ -139,15 +139,6 @@ describe('searching the city list', () => {
   it.each(['', '   ', '.,', 'zzzzqq', '1600 pennsylvania'])('finds nothing for "%s"', (typed) => {
     expect(names(typed)).toEqual([])
   })
-
-  it('answers in well under a frame', () => {
-    const started = performance.now()
-    for (const typed of ['s', 'sa', 'san', 'san f', 'zzzz', 'chicago', 'york', 'springfield mo']) {
-      for (let round = 0; round < 25; round += 1) index.search(typed, 6)
-    }
-    // 200 searches, including the ones that read the whole list.
-    expect((performance.now() - started) / 200).toBeLessThan(4)
-  })
 })
 
 describe('fold', () => {

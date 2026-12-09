@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  formatDuration,
-  formatMileNumber,
-  formatMiles,
-  formatSliderLabel,
-  timeZoneName,
-} from './format'
+import { formatDuration, formatMileNumber, formatMiles, formatSliderLabel } from './format'
 import {
   localDateTimeToIso,
   nextQuarterHour,
@@ -38,10 +32,6 @@ describe('formatting', () => {
       minute: '2-digit',
     })
     expect(label).toBe(`+12 h · ${expected}`)
-  })
-
-  it('names the time zone of a time', () => {
-    expect(timeZoneName('2026-12-08T20:00:00Z')).not.toBe('')
   })
 })
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { formatSliderLabel } from '../lib/format'
+import { MAX_HOUR } from '../map/heatmapFrames'
 
-const MAX_HOUR = 48
 /** Labels under the slider, spaced evenly from hour 0 to hour 48. */
 const SCALE_LABELS = ['Departure', '+12 h', '+24 h', '+36 h', '+48 h']
 /** Playback advances 0.1 hour every 50 ms, so 48 hours take 24 seconds. */
