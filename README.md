@@ -1,149 +1,213 @@
 # Weather-Aware Truck Routing
 
-Weather-Aware Truck Routing helps a driver compare truck routes using forecast weather, cargo weight, and travel time. Enter an origin, destination, departure time, load weight, and a 10, 25, or 50 mile weather sampling interval. The app returns up to three truck routes with checkpoint ETAs, weather values, risk levels, route summaries, a recommendation, and a corridor heatmap with a 0–48 hour forecast slider.
+A web app that helps a truck driver choose the safest route. The driver enters an origin, a destination, a departure time and a load weight. The app gets three truck routes, reads the forecast along each one at the time the truck would be there, rates every stretch Low, Moderate, High, Severe or No Travel, and recommends a route. Everything is shown on a map, with a forecast heatmap of the corridor that can be moved through the next 48 hours.
 
 ## Live application
 
 **https://truck-weather-routing-two.vercel.app**
 
-Enter two places in North America, for example Chicago and Denver, and press "Plan my route". A plan for that trip takes 7 to 11 seconds, of which TomTom needs about 4 to compute three truck routes.
+Enter two places in North America, for example Chicago and Denver, and press "Plan trip". A plan for that trip takes about 6 seconds, nearly all of it TomTom computing three truck routes.
 
 ![Three truck routes from Chicago to Denver coloured by risk level, with the forecast heatmap underneath](docs/screenshots/02-results.png)
 
-The map shows every route coloured by risk level, with the selected route drawn wider and its checkpoints labelled with their ETAs. Click a route, a badge or a route card to select it. Click a checkpoint, or a row in the table, to see its raw wind, gust, rain and snow values beside the level they produce. The forecast slider moves the heatmap from the departure hour to 48 hours later.
+- **Routes** are coloured by risk level along their length. The selected route is drawn wider, with its checkpoints and their ETAs. Click a route, its badge or its card to select it.
+- **Checkpoints** show their raw wind, gust, rain and snow values beside the level they produce. Click one on the map or in the table. If a load rule raised the level, it says which.
+- **The forecast slider** moves the heatmap from the departure hour to 48 hours later. "Play forecast" animates it.
+- **On a phone** the panel becomes a sheet under the map that folds away.
 
-The API is a second Vercel project at `https://truck-weather-routing-api-zeta.vercel.app`, and the weather relay is a Cloudflare Worker. The site reaches the API through a same-origin `/api` rewrite.
+[`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) has a guided tour with screenshots, a tour of the code and a three-minute demo script.
 
 ## Architecture
 
 ```text
-React + TypeScript + MapLibre
-          │ same-origin /api/*
-          ▼
-Django REST API (stateless)
-  ├─ serializers and views
-  ├─ services for planning and heatmaps
-  ├─ pure domain rules and geometry
-  └─ provider clients
-       ├─ TomTom truck routing and geocoding
-       ├─ Photon place suggestions
-       └─ Open-Meteo through the Cloudflare Worker relay
+Browser: React + TypeScript, MapLibre GL JS
+   │  same-origin /api/*  (Vite proxy in development, Vercel rewrite in production)
+   ▼
+Django REST API (stateless, no database)
+   ├─ views, serializers     HTTP, validation, the error format
+   ├─ services               one plan = routes + weather + recommendation
+   ├─ domain                 pure functions: risk, checkpoints, scoring, recommendation, grid
+   └─ clients                TomTom, Photon, Open-Meteo
+          │                │                  │
+          ▼                ▼                  ▼
+       TomTom           Photon        Cloudflare Worker relay ──► Open-Meteo
+   (truck routes)  (place search)        (hourly forecast)
 ```
 
-The API keeps no database. Successful provider responses use Django's in-memory cache as an optimization. The frontend calls `/api/plan` for routes and `/api/heatmap` for the 49 hourly severity values at each corridor cell. Vite proxies `/api` to Django during local development. Vercel rewrites the same path to the API project in production.
+- **Two requests per trip.** `POST /api/plan` returns the routes, checkpoints, risk and recommendation. `POST /api/heatmap` then returns the heatmap, so the routes are on screen sooner.
+- **All risk and recommendation logic is in `backend/planner/domain/`**, as pure functions with no Django or HTTP imports. The frontend holds no thresholds; it shows what the API returns.
+- **The map is driven by one object**, `frontend/src/map/MapController.ts`. React hands it data; moving the slider never re-renders the page.
+- **The weather relay** exists because Open-Meteo's free limit is shared by everything on a host's IP address. A Cloudflare Worker gets a limit of its own.
 
-## How risk and recommendation work
+## Risk rules
 
-Wind uses the higher of sustained wind and gust. Checkpoint risk is the worst of wind, rain, and snow after the cargo-load rules are applied.
+Each checkpoint is classified with the brief's thresholds:
 
-| Factor | Low | Moderate | High | Severe | No travel |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Wind (mph) | `<25` | `25–34` | `35–44` | `45–54` | `≥55` |
-| Rain (in/hr) | `<0.10` | `0.10–0.249` | `0.25–0.499` | `0.50–1.00` | `>1.00` |
-| Snow (in/hr) | `<0.5` | `0.5–0.99` | `1.0–1.99` | `2.0–3.0` | `>3.0` |
+| Condition    | Low    | Moderate  | High      | Severe    | No Travel |
+| ------------ | ------ | --------- | --------- | --------- | --------- |
+| Wind (mph)   | < 25   | 25–34     | 35–44     | 45–54     | ≥ 55      |
+| Rain (in/hr) | < 0.10 | 0.10–0.25 | 0.25–0.50 | 0.50–1.00 | > 1.00    |
+| Snow (in/hr) | < 0.5  | 0.5–1.0   | 1.0–2.0   | 2.0–3.0   | > 3.0     |
 
-A load above 30,000 lb changes 45–54 mph wind to No Travel. A load above 40,000 lb changes 35–44 mph wind to Severe. The recommendation compares No Travel miles, Severe miles, High miles, average risk within a 0.05 tie tolerance, and then travel time. Provider order breaks a complete tie.
+Load rules, applied to the wind level:
 
-The heatmap uses a continuous 0–1 severity derived from the same thresholds. It displays the departure hour through 48 hours after departure. Sampling uses the truck's estimated arrival time at each checkpoint. ETAs assume continuous driving with no rest breaks.
+- 55 mph or more is No Travel for any load.
+- 45–54 mph with more than 30,000 lb is No Travel.
+- 35–44 mph with more than 40,000 lb is Severe.
 
-## API reference
+How the table is read where it leaves room:
 
-`GET /api/health` returns the API status and UTC time.
+- A value on a boundary belongs to the higher level (0.25 in/hr of rain is High), except at the top of rain and snow, which the brief writes as "greater than" (1.00 in/hr is Severe).
+- Wind is the higher of sustained wind and gust.
+- Rain is rain plus showers. Snow is snowfall depth, not water equivalent.
+- "Load weight" is the cargo. The routing service is sent cargo plus a 35,000 lb empty truck, capped at 80,000 lb.
+- A checkpoint's level is the worst of its wind, rain and snow levels.
 
-`GET /api/geocode/suggest?q=chic` returns up to six Photon suggestions and falls back to TomTom when Photon fails or returns no matches.
+Weather is read at each checkpoint's own coordinates for the forecast hour that contains the truck's estimated arrival there. ETAs assume continuous driving with no rest breaks.
 
-`POST /api/plan` accepts this shape:
+## Recommendation
+
+Each checkpoint stands for the road halfway to its neighbours, so every route gets miles at each level that add up to its length. The routes are then compared in the brief's order:
+
+1. Fewest Severe miles
+2. Fewest High miles
+3. Lowest average risk (the level score 0 to 4, weighted by miles)
+4. Shortest travel time
+
+Two things are added around that list, and the app says so in the reasons it shows:
+
+- **No Travel miles are compared first.** The brief does not rank them, but a route that cannot be driven must never beat one that can.
+- **Average risk within 0.05 of the best counts as a tie**, so travel time decides between routes whose risk is practically the same.
+
+If every route has No Travel miles, the app says travel is not advised and names the least exposed route.
+
+## Assumptions and limits
+
+- Forecasts come from Open-Meteo and reach 16 days ahead. A departure can be up to 10 days ahead and a trip up to 96 hours long.
+- One plan may sample 360 intervals across its routes. If the chosen interval needs more, the next one is used and the app says so. Three routes of about 1,200 miles fit at 10 miles; coast to coast is sampled every 25.
+- The heatmap grid has 150 to 400 cells, depending on how many weather points the checkpoints left unused. It shows a continuous 0–1 severity built from the same thresholds, so ordinary weather is visible too. Hour 0 is the departure time rounded down to the hour.
+- Place search is limited to North America, and all units are miles, mph, lb and inches.
+- Routes that cross the 180° meridian are not handled.
+- Caches are in memory and are lost when a serverless instance restarts. They only save time.
+- TomTom, Open-Meteo, Photon, OpenFreeMap, Vercel Hobby and Cloudflare Workers are free tiers with their own limits. The API is throttled to 30 plans a minute for the whole site.
+
+## API
+
+JSON, snake_case, UTC timestamps ending in `Z`.
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /api/health` | `{"status": "ok", "time": "…"}` |
+| `GET /api/geocode/suggest?q=chic` | Up to six place suggestions for 3 to 120 characters. Photon first, TomTom if Photon cannot answer. |
+| `POST /api/plan` | Routes, checkpoints, risk, recommendation and the heatmap grid for one trip. |
+| `POST /api/heatmap` | 49 hourly severity values for each grid point of a plan. |
+
+`POST /api/plan` takes:
 
 ```json
 {
-  "origin": {"label": "Chicago, IL", "lat": 41.8756, "lon": -87.6244},
-  "destination": {"label": "Denver, CO", "lat": 39.7392, "lon": -104.9849},
+  "origin": { "label": "Chicago, IL", "lat": 41.8756, "lon": -87.6244 },
+  "destination": { "label": "Denver, CO", "lat": 39.7392, "lon": -104.9849 },
   "depart_at": "2026-12-08T14:00:00-06:00",
   "load_lb": 42000,
   "interval_mi": 25
 }
 ```
 
-The response contains `trip`, `sampling`, `routes`, `recommendation`, `heatmap`, and `warnings`. Each route contains geometry segments, checkpoints, ETAs, raw weather values, risk levels, and a summary of miles by risk level.
+and returns `trip`, `sampling`, `routes`, `recommendation`, `heatmap` and `warnings`. Each route has `segments` (coloured line pieces), `checkpoints` (position, ETA, raw weather, level, load rule) and a `summary` (miles by level, average risk, worst level). A `Server-Timing` header says how long routing, weather and computing took.
 
-`POST /api/heatmap` accepts `start`, `hours: 48`, `load_lb`, and one to 150 `[latitude, longitude]` points. It returns 49 UTC timestamps and one severity row per point.
+`POST /api/heatmap` takes the `start`, `hours` and `points` from the plan's `heatmap` block plus `load_lb`.
 
-All errors use this envelope:
+Every error has the same shape, and `message` is the text shown to the driver:
 
 ```json
-{"error":{"code":"invalid_request","message":"Please check the highlighted fields.","details":{},"retry_after_s":null}}
+{
+  "error": {
+    "code": "invalid_request",
+    "message": "Please check the highlighted fields.",
+    "details": { "load_lb": "Load weight must be a whole number from 0 to 80,000 lb." },
+    "retry_after_s": null
+  }
+}
 ```
 
-## Local setup
+The full contract, with every error code, is in `PLAN.md` section 8.
 
-Requirements are Python 3.12, `uv`, Node 22 or newer, and npm.
+## Run it locally
+
+You need Python 3.12, [`uv`](https://docs.astral.sh/uv/), Node 22 or newer and a free [TomTom API key](https://developer.tomtom.com).
 
 ```bash
+cp .env.example .env          # then put your TomTom key in it
+
 cd backend
 uv venv --python 3.12 .venv
 uv pip install -r requirements-dev.txt
-cd ..
-cd frontend
+cd ../frontend
 npm install
 npx playwright install chromium   # once, for the browser tests
+cd ..
 ```
 
-Create `.env` from `.env.example` and put your TomTom key in it. Without a key every plan fails with "The routing service is unavailable right now", because TomTom rejects the request. Place suggestions and weather work without any key: Photon and Open-Meteo need none. Local runs call Open-Meteo directly, so do not add `OPEN_METEO_BASE_URL` to `.env`.
-
-Start the services in separate terminals:
+Start the two servers in separate terminals and open http://127.0.0.1:5173:
 
 ```bash
 backend/.venv/bin/python backend/manage.py runserver 8000
 cd frontend && npm run dev
 ```
 
-Open `http://127.0.0.1:5173`.
+Without a TomTom key every plan fails with "The routing service is unavailable right now", and the server log says the key is missing. Place search and weather need no key.
 
-## Environment variables
+### Environment variables
 
-`.env.example` lists the complete set of names. Secrets stay in `.env`, which is ignored by git.
+`.env` is git-ignored. `.env.example` lists every name.
 
-- `TOMTOM_API_KEY` routes and geocodes truck trips.
-- `VERCEL_TOKEN` and optional `VERCEL_SCOPE` deploy the API and frontend.
-- `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` deploy the relay.
-- `DJANGO_DEBUG` controls Django debug mode.
-- `RELAY_URL` and `WEATHER_RELAY_KEY` connect production Django to the relay.
-- `PROD_DJANGO_SECRET_KEY` becomes the production `DJANGO_SECRET_KEY`.
+| Name | Needed for | Meaning |
+| --- | --- | --- |
+| `TOMTOM_API_KEY` | any real plan | TomTom routing and geocoding |
+| `DJANGO_DEBUG` | local runs | `true` locally. Off when unset. |
+| `VERCEL_TOKEN`, `VERCEL_SCOPE` | deploying | Vercel login and team slug |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | deploying | Cloudflare login for the relay |
+| `WEATHER_RELAY_KEY`, `RELAY_URL`, `PROD_DJANGO_SECRET_KEY` | deploying | Leave empty. `scripts/deploy.sh` generates them and writes them back. |
 
-## Tests and deployment
+Local runs call Open-Meteo directly. Do not put `OPEN_METEO_BASE_URL` in `.env`; it is set only on Vercel.
+
+## Tests
 
 ```bash
 cd backend
-.venv/bin/pytest -q
-.venv/bin/ruff check .
-.venv/bin/ruff format --check .
+.venv/bin/pytest -q && .venv/bin/ruff check . && .venv/bin/ruff format --check .
+
 cd ../frontend
-npm run lint
-npm run typecheck
-npm test
-npm run build
+npm run lint && npm run typecheck && npm test && npm run build
 npm run e2e
 ```
 
-`npm run typecheck` checks the app, the unit tests and the browser tests. `npm run e2e` runs the browser tests against a local Vite server with a mocked API and a blank basemap, so it needs no key and no network. `E2E_BASE_URL=https://truck-weather-routing-two.vercel.app npm run e2e:live` plans a real trip on the hosted site.
+- **Backend tests** cover every threshold boundary, the load rules, checkpoints and ETAs, scoring, the recommendation, the corridor grid, the three provider clients (with mocked HTTP), the services and every API error.
+- **`npm run lint`** runs Oxlint and checks formatting with Prettier. `npm run typecheck` checks the app, the unit tests and the browser tests.
+- **`npm run e2e`** runs the browser tests against a local Vite server with a mocked API and a blank basemap. It needs no key and no network.
+- No unit or browser test calls a real provider. These do, on purpose:
 
-Deploy all three production pieces with `./scripts/deploy.sh`. Use `relay`, `api`, or `frontend` to deploy one piece. The script generates the relay key and the Django secret on first use, writes them to `.env`, and finishes only when `/api/health` answers through the site.
+```bash
+backend/.venv/bin/python backend/scripts/check_providers.py        # each provider once
+backend/.venv/bin/python backend/scripts/check_live.py http://127.0.0.1:8000
+cd frontend
+E2E_BASE_URL=https://truck-weather-routing-two.vercel.app npm run e2e:live
+E2E_BASE_URL=https://truck-weather-routing-two.vercel.app npm run e2e:docs   # retakes the screenshots
+```
 
-## Assumptions and limits
+## Deploy
 
-- Forecast values are selected at each checkpoint's ETA rounded up to the next UTC hour.
-- A route is rejected above 6,000 miles or 96 hours of driving.
-- A trip with more than 120 samples steps up to the next allowed interval and explains the adjustment in the response.
-- Cargo weight is sent to TomTom as cargo plus a 35,000 lb empty truck, capped at 80,000 lb gross.
-- No rest breaks, fuel stops, traffic incidents, or driver-hours rules are added to ETAs.
-- Open-Meteo, Photon, OpenFreeMap, Vercel Hobby, and the Cloudflare Worker are free-tier services with provider quotas and availability limits.
-- Routes are North America focused and do not handle dateline crossings.
-- Caches are process-local and may be lost when a serverless instance restarts.
+```bash
+./scripts/deploy.sh            # relay, API, frontend, in that order
+./scripts/deploy.sh frontend   # or one part: relay | api | frontend
+```
+
+The script generates the relay key and the Django secret on first use, sets the API's variables on Vercel, writes the API's address into `frontend/vercel.json`, and finishes only when `/api/health` answers through the site. It is safe to run again.
 
 ## Attribution
 
-Routing and geocoding use [TomTom](https://developer.tomtom.com/). Forecast weather uses [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The basemap uses [OpenFreeMap](https://openfreemap.org/), [OpenMapTiles](https://openmaptiles.org/), and [OpenStreetMap](https://www.openstreetmap.org/copyright). Place suggestions use [Photon](https://photon.komoot.io/).
-
-## Walkthrough
-
-See [`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) for the guided tour, code tour, and short demo script.
+- Routing and geocoding by [TomTom](https://developer.tomtom.com/).
+- Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Basemap by [OpenFreeMap](https://openfreemap.org/), with [OpenMapTiles](https://openmaptiles.org/) and © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+- Place search by [Photon](https://photon.komoot.io/).

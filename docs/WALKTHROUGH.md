@@ -1,49 +1,92 @@
 # Walkthrough
 
-This walkthrough describes the user journey and the files that implement each step. The screenshots were taken from the production build with real TomTom routes and real Open-Meteo weather for Chicago to Denver on 9 December 2026.
+Three parts: a guided tour of the app, a tour of the code, and a script for a three-minute demo.
+
+The screenshots are taken from the hosted site with real TomTom routes and real Open-Meteo weather by `npm run e2e:docs`, so they show whatever the weather was on the day they were last taken.
 
 ## Guided tour
 
-1. Open the app and enter an origin, destination, departure time, cargo weight, and sampling interval. Type at least three letters in a place field and pick a suggestion.
+### 1. Enter the trip
 
-   ![The trip form beside the empty map](screenshots/01-form.png)
+The driver enters an origin, a destination, a departure time, the load weight and how often to sample the weather.
 
-2. Submit the trip. The recommendation banner names the recommended route and lists the criteria that decided it. Route cards show distance, travel time and worst risk level. On the map each route is coloured by risk level along its length, the selected route is drawn wider with its checkpoints and their ETAs, and a badge on each route gives its letter, travel time and distance.
+- Typing three letters in a place field brings up suggestions. They can be chosen with the mouse or with the arrow keys and Enter.
+- Text that is typed but not picked is resolved to its first suggestion when the form is submitted.
+- The departure defaults to the next quarter hour and can be up to 10 days ahead.
 
-   ![Three routes coloured by risk level with the recommendation and route cards](screenshots/02-results.png)
+![The trip form beside the empty map](screenshots/01-form.png)
 
-3. Select a route by clicking its card, its line on the map, or its badge. The checkpoint table follows the selection. Click a table row or a checkpoint on the map to open its popup: mile, ETA, wind, gust, rain, snow, the level, and which factor set it. When a load rule raised the level the popup says so, as here, where a 39 mph gust is Severe for a 42,000 lb load.
+### 2. Read the recommendation
 
-   ![A checkpoint popup showing gust 39.1 mph, Severe, set by wind under load rule L3](screenshots/03-checkpoint.png)
+"Plan trip" returns three truck routes. The banner at the top names the recommended route and lists the criteria that decided it, with every route's value, so the choice can be checked.
 
-4. Move the forecast slider from departure through 48 hours, or press "Play forecast". The heatmap shows severity along the corridor for that hour, drawn under the routes and under the basemap's place names. "Show heatmap" switches it off.
+Each route card shows travel time, distance, arrival time, the miles at each risk level as a bar and as numbers, and the average risk.
 
-   ![The heatmap 18 hours after departure](screenshots/04-heatmap-hour-18.png)
+On the map each route is coloured by risk level along its length. The selected route is drawn wider, with its checkpoints and their ETAs. A badge on each route gives its letter, travel time and distance.
 
-5. On a narrow screen the map sits above the results and the route badges shrink to their letters.
+![Three routes coloured by risk level with the recommendation and route cards](screenshots/02-results.png)
 
-   ![The same plan on a phone-sized screen](screenshots/05-phone.png)
+### 3. Check a checkpoint against the rules
+
+Select a route by clicking its card, its line on the map or its badge. The table under the cards lists every checkpoint of that route with its ETA, wind and gust, rain, snow and level.
+
+Clicking a row, or a checkpoint on the map, opens a popup with the same raw values, the level, and which factor set it. When a load rule raised the level, the popup and the table say which rule. This is how any classification can be checked against the brief's table by eye.
+
+![A checkpoint popup with its raw weather values, its level and what set it](screenshots/03-checkpoint.png)
+
+### 4. Move through the forecast
+
+The slider over the map moves the heatmap from the departure hour to 48 hours later, and "Play forecast" animates it. The heatmap shows a continuous severity built from the same thresholds as the levels, drawn under the routes and under the place names. "Show heatmap" switches it off.
+
+![The heatmap at the departure hour](screenshots/04-heatmap-hour-0.png)
+
+![The heatmap 24 hours later](screenshots/05-heatmap-hour-24.png)
+
+### 5. On a phone
+
+Under 1024 px wide the panel becomes a sheet under the map. It scrolls inside itself and folds away with the handle at its top, so the map and the forecast slider stay on screen together.
+
+![The same plan on a phone-sized screen](screenshots/06-phone.png)
+
+### When something goes wrong
+
+- A provider that is down or busy is named in plain words, written once on the server. "Retry" sends the same trip again without retyping.
+- When a provider says how long to wait, the page counts down and tries once by itself.
+- A field the server rejects is marked with the server's message.
+- If only the heatmap fails, the routes stay on screen and the slider offers its own Retry.
 
 ## Code tour
 
-- Risk thresholds and load rules live in `backend/planner/domain/risk.py` and `constants.py`.
-- Checkpoint miles, ETA interpolation, interval adjustment, and the 96-hour limit live in `backend/planner/domain/checkpoints.py`.
-- Stretch-weighted miles, average risk, route segments, and maxima live in `backend/planner/domain/scoring.py`.
-- Route ranking, tie tolerance, reasons, status, and headlines live in `backend/planner/domain/recommend.py`.
-- Heatmap severity and the corridor grid live in `backend/planner/domain/risk.py` and `corridor.py`.
-- TomTom routing, Photon suggestions, and Open-Meteo fetching live in `backend/planner/clients/`.
-- Plan orchestration and heatmap orchestration live in `backend/planner/services/plan_trip.py` and `heatmap.py`.
-- Validation and the documented error envelope live in `backend/planner/serializers.py`, `views.py`, and `exceptions.py`.
-- API models and request handling live in `frontend/src/api/`.
-- The form and location combobox live in `frontend/src/components/TripForm.tsx` and `LocationInput.tsx`.
-- The map is owned by `frontend/src/map/MapController.ts`. Layer definitions live beside it in `routeLayers.ts`, `checkpointLayers.ts` and `heatmapLayer.ts`.
-- The heatmap request lives in `frontend/src/hooks/useHeatmap.ts`, the blending between forecast hours in `map/heatmapFrames.ts`, and the slider in `components/ForecastSlider.tsx`.
+All paths are from the repository root.
+
+| Rule or feature | Where it lives |
+| --- | --- |
+| Wind, rain and snow thresholds; the three load rules | `backend/planner/domain/risk.py`, `classify_weather` |
+| Heatmap severity from the same thresholds | `backend/planner/domain/risk.py`, `heatmap_severity` |
+| Where checkpoints go; which sampling interval a plan uses | `backend/planner/domain/checkpoints.py`, `checkpoint_miles`, `choose_interval` |
+| ETA at a checkpoint; which forecast hour it reads | `backend/planner/domain/checkpoints.py`, `eta_offset_s`, `round_up_hour` |
+| Miles at each level, average risk, coloured map segments | `backend/planner/domain/scoring.py` |
+| The recommendation, its reasons and its headline | `backend/planner/domain/recommend.py` |
+| The corridor grid for the heatmap | `backend/planner/domain/corridor.py` |
+| Every limit and fixed number | `backend/planner/domain/constants.py` |
+| One plan from start to finish | `backend/planner/services/plan_trip.py` |
+| TomTom routes and fallbacks; Photon; Open-Meteo and the relay | `backend/planner/clients/` |
+| Input validation and the JSON the API returns | `backend/planner/serializers.py` |
+| The error format and every user-facing error message | `backend/planner/exceptions.py`, `backend/planner/errors.py` |
+| The weather relay | `relay/src/index.js` |
+| Everything drawn on the map | `frontend/src/map/MapController.ts` and the layer files beside it |
+| Blending the heatmap between forecast hours | `frontend/src/map/heatmapFrames.ts` |
+| The plan request, its retry and countdown | `frontend/src/hooks/useTripPlan.ts` |
+| The form and the place field | `frontend/src/components/TripForm.tsx`, `LocationInput.tsx` |
+
+The domain package imports nothing from Django or `requests`, so every rule above can be read and tested on its own. The tests for each file are in `backend/planner/tests/` under the same name.
 
 ## Three-minute demo script
 
-- Start on the empty form and say that the driver chooses a route using weather, load, and travel time.
-- Enter Chicago and Denver, choose a departure time, set the load to 42,000 lb, and leave the interval at 25 miles.
-- Submit and point to the recommendation banner, then compare the three route cards.
-- Select route B and open a checkpoint row. Read the ETA and raw weather values before naming its risk level.
-- Move the slider to 24 hours and explain that the heatmap shows continuous severity from the same weather thresholds.
-- Resize to a narrow viewport and show that the map, route cards, table, and slider remain usable.
+1. **The question (20 s).** "A driver has a load and a departure time and wants the safest way there." Show the empty form and the map.
+2. **Enter the trip (30 s).** Type "Chicago" and pick it with the arrow keys. Type "Denver". Set the load to 42,000 lb, leave 25 miles, press "Plan trip".
+3. **The recommendation (40 s).** Read the banner: which route, and the line that decided it. Point at the three cards: time, distance, the bar of miles at each level, average risk.
+4. **The map (30 s).** Point at the colours along each route and the ETAs beside the checkpoints. Click another route's badge to select it.
+5. **One checkpoint, checked by hand (40 s).** Click a windy row in the table. Read wind and gust from the popup, find the gust in the brief's table, and show that the level matches. If a load rule applied, say which.
+6. **The forecast (30 s).** Press "Play forecast" and let the heatmap run. Pause, then drag the slider to 24 hours.
+7. **On a phone (20 s).** Narrow the window. Fold the sheet away and bring it back.
