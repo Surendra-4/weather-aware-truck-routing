@@ -15,12 +15,18 @@ async function choosePlace(page: Page, label: string, text: string): Promise<voi
   await page.getByRole('option').first().click()
 }
 
-async function planChicagoToDenver(page: Page): Promise<void> {
+async function planChicagoToDenver(page: Page, waiting?: string): Promise<void> {
   await choosePlace(page, 'Origin', 'Chicago')
   await choosePlace(page, 'Destination', 'Denver')
   await page.getByLabel('Load weight (lb)').fill('42000')
   await page.getByRole('button', { name: 'Plan trip' }).click()
-  await expect(page.locator('.route-card').first()).toBeVisible({ timeout: 90_000 })
+  if (waiting) {
+    // The wait, a moment in: the two places pinned and the first step under way.
+    await expect(page.getByRole('status')).toBeVisible()
+    await page.waitForTimeout(1_200)
+    await page.screenshot({ path: waiting })
+  }
+  await expect(page.locator('button.route-card').first()).toBeVisible({ timeout: 90_000 })
   await expect(page.getByLabel('Forecast hour')).toBeEnabled({ timeout: 40_000 })
   // Let the basemap tiles and the camera settle before the picture.
   await page.waitForTimeout(5_000)
@@ -42,7 +48,7 @@ test('@docs desktop: form, results, a checkpoint and the heatmap', async ({ page
   await page.waitForTimeout(2_000)
   await page.screenshot({ path: `${OUT}/01-form.png` })
 
-  await planChicagoToDenver(page)
+  await planChicagoToDenver(page, `${OUT}/07-waiting.png`)
   await page.screenshot({ path: `${OUT}/02-results.png` })
 
   // Open the first checkpoint that is not Low, or the second row if the weather is calm.

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from planner.domain.checkpoints import floor_hour
 from planner.domain.constants import HEATMAP_MAX_CELLS
 from planner.domain.models import (
     HourlySeries,
@@ -520,6 +521,7 @@ def test_found_routes_are_previewed_before_any_weather_is_asked_for():
     assert [route.duration_s for route in preview.routes] == pytest.approx([8_640, 7_920, 7_200])
     # Checkpoints at 0, 25, 50, 75 and 100 miles and at each destination.
     assert preview.checkpoints == 6 + 6 + 5
+    assert preview.forecast_start == floor_hour(_trip().depart_at)
 
 
 def test_a_preview_draws_the_lines_and_names_the_plan_then_gives_its_routes():

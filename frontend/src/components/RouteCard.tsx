@@ -19,6 +19,29 @@ interface RouteCardProps {
   onOpenCheckpoint?: (checkpoint: Checkpoint) => void
 }
 
+interface RouteHeadProps {
+  id: string
+  durationS: number
+  distanceMi: number
+  recommended?: boolean
+}
+
+/** The first line of a route's row: its letter, drive time and distance. */
+export function RouteHead({ id, durationS, distanceMi, recommended = false }: RouteHeadProps) {
+  return (
+    <span className="route-head">
+      <span className="route-id" aria-hidden="true">
+        {id}
+      </span>
+      <span className="visually-hidden">Route {id}</span>
+      <span className="route-facts">
+        <b>{formatDuration(durationS)}</b> · {formatMiles(distanceMi)}
+      </span>
+      {recommended && <span className="recommended">Recommended</span>}
+    </span>
+  )
+}
+
 /** The checkpoint nearest a horizontal position on the strip. */
 function checkpointAt(route: RoutePlan, strip: Element, clientX: number): Checkpoint | null {
   const box = strip.getBoundingClientRect()
@@ -86,16 +109,12 @@ export function RouteCard({
       aria-pressed={selected}
       onClick={click}
     >
-      <span className="route-head">
-        <span className="route-id" aria-hidden="true">
-          {route.id}
-        </span>
-        <span className="visually-hidden">Route {route.id}</span>
-        <span className="route-facts">
-          <b>{formatDuration(route.duration_s)}</b> · {formatMiles(route.distance_mi)}
-        </span>
-        {route.recommended && <span className="recommended">Recommended</span>}
-      </span>
+      <RouteHead
+        id={route.id}
+        durationS={route.duration_s}
+        distanceMi={route.distance_mi}
+        recommended={route.recommended}
+      />
       <span
         className="route-strip-track"
         aria-hidden="true"

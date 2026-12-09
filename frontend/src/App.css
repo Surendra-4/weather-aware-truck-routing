@@ -379,23 +379,39 @@
 
 /* ---- Plan state ---- */
 
-.plan-status {
-  border-top: var(--rule) solid var(--rule-soft);
-  font-size: 0.875rem;
-  margin: 20px 0 0;
-  padding-top: 12px;
+.plan-wait {
+  margin-top: 24px;
+  /* Leaves a little air above it when the panel scrolls to it. */
+  scroll-margin-top: 12px;
+}
+
+/*
+ * The wait drawn as a strip of its own: a stretch of the section rule for each
+ * step. A finished stretch is ink, and ink sweeps along the one in hand.
+ */
+.plan-steps {
+  display: grid;
+  gap: 3px;
+  grid-template-columns: 3fr 1fr;
+}
+
+.plan-steps i {
+  background: var(--rule-soft);
+  height: var(--rule);
+  overflow: hidden;
   position: relative;
 }
 
-/* The section rule itself shows that the plan is on its way. */
-.plan-status::before {
+.plan-steps .done {
+  background: var(--ink);
+}
+
+.plan-steps .active::before {
   animation: plan-sweep 1.3s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate;
   background: var(--ink);
   content: '';
-  height: var(--rule);
-  left: 0;
+  inset: 0 auto 0 0;
   position: absolute;
-  top: calc(-1 * var(--rule));
   width: 28%;
 }
 
@@ -403,6 +419,33 @@
   to {
     transform: translateX(257.2%);
   }
+}
+
+.plan-progress-head {
+  align-items: baseline;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding-top: 12px;
+}
+
+.plan-status {
+  font-weight: 700;
+  margin: 0;
+}
+
+.plan-elapsed {
+  flex: none;
+  font-size: 0.875rem;
+  font-stretch: var(--condensed);
+  font-weight: 500;
+}
+
+.plan-detail {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 500;
+  margin: 2px 0 0;
 }
 
 .api-error,
@@ -578,11 +621,16 @@
 }
 
 /* The tint runs into the panel margin, so the strips keep their left edge. */
-.route-card:hover {
+button.route-card:hover {
   background: var(--ground);
   box-shadow:
     -10px 0 0 var(--ground),
     10px 0 0 var(--ground);
+}
+
+/* A route whose weather is still being read: its length is known, its strip is empty. */
+.route-card.pending .route-strip {
+  background: var(--ground);
 }
 
 .route-head {

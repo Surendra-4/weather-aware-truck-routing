@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, type Page } from '@playwright/test'
-import type { HeatmapResponse, TripPlan } from '../src/api/types'
+import type { HeatmapResponse, RoutesFound, TripPlan } from '../src/api/types'
 import type { MapController, MapDebugState } from '../src/map/MapController'
 
 function fixture<T>(name: string): T {
@@ -9,7 +9,8 @@ function fixture<T>(name: string): T {
   return JSON.parse(readFileSync(path, 'utf8')) as T
 }
 
-/** The plan and heatmap that backend/scripts/dump_fixtures.py writes from the fakes. */
+/** The routes, plan and heatmap that backend/scripts/dump_fixtures.py writes from the fakes. */
+export const routesFixture = fixture<RoutesFound>('routes.json')
 export const planFixture = fixture<TripPlan>('plan.json')
 export const heatmapFixture = fixture<HeatmapResponse>('heatmap.json')
 
@@ -23,6 +24,13 @@ export const json = (body: unknown, status = 200) => ({
   status,
   contentType: 'application/json',
   body: JSON.stringify(body),
+})
+
+/** A plan as the server streams it: the routes on one line, then the plan (or an error). */
+export const planStream = (last: object = { event: 'plan', plan: planFixture }) => ({
+  status: 200,
+  contentType: 'application/x-ndjson',
+  body: `${JSON.stringify({ event: 'routes', ...routesFixture })}\n${JSON.stringify(last)}\n`,
 })
 
 /** An error answer in the API's envelope. */
@@ -58,9 +66,46 @@ export async function mockApi(page: Page): Promise<void> {
   await page.route('**/api/geocode/suggest**', (route) =>
     route.fulfill(json({ query: 'fix', source: 'photon', results: places })),
   )
-  await page.route('**/api/plan', (route) => route.fulfill(json(planFixture)))
+  await page.route('**/api/plan', (route) => route.fulfill(planStream()))
+  await page.route('**/api/plan/prepare', (route) => route.fulfill({ status: 204 }))
   await page.route('**/api/heatmap', (route) => route.fulfill(json(heatmapFixture)))
 }
+
+/**
+ * Make the page's plan request arrive in its two lines at moments the test
+ * chooses: `window.__sendRoutes()` and then `window.__sendPlan()`. A mocked
+ * route can only answer all at once, so the request is answered in the page.
+ * Call this before `openApp`.
+ */
+export async function holdPlanStream(page: Page, last?: object): Promise<void> {
+  const lines = planStream(last).body.split('\n').filter(Boolean)
+  await page.addInitScript((lines) => {
+    const realFetch = window.fetch
+    const encoder = new TextEncoder()
+    window.fetch = (input, init) => {
+      if (!String(input).endsWith('/api/plan')) return realFetch(input, init)
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const hooks = window as unknown as Record<string, () => void>
+          hooks.__sendRoutes = () => controller.enqueue(encoder.encode(`${lines[0]}\n`))
+          hooks.__sendPlan = () => {
+            controller.enqueue(encoder.encode(`${lines[1]}\n`))
+            controller.close()
+          }
+        },
+      })
+      const headers = { 'Content-Type': 'application/x-ndjson' }
+      return Promise.resolve(new Response(body, { status: 200, headers }))
+    }
+  }, lines)
+}
+
+/** Send one of the two lines held back by `holdPlanStream`. */
+export const sendLine = (page: Page, which: 'Routes' | 'Plan') =>
+  page.evaluate(
+    (name) => (window as unknown as Record<string, () => void>)[name](),
+    `__send${which}`,
+  )
 
 export const mapView = (page: Page) => page.locator('.map-view')
 export const placeInput = (page: Page, label: 'Origin' | 'Destination') =>
@@ -84,15 +129,20 @@ export async function fillPlaces(page: Page): Promise<void> {
   }
 }
 
-/** Fill the form, submit it, and wait for the plan and its heatmap. */
+/** Fill the form, submit it, and wait for the plan, its heatmap and the routes drawn on the map. */
 export async function planTrip(page: Page): Promise<void> {
   await fillPlaces(page)
   await page.getByRole('button', { name: 'Plan trip' }).click()
-  await expect(page.locator('.route-card')).toHaveCount(planFixture.routes.length)
+  // The plan's own rows: the rows shown while it loads are not buttons.
+  await expect(page.locator('button.route-card')).toHaveCount(planFixture.routes.length)
   await expect(mapView(page)).toHaveAttribute(
     'data-heatmap-points',
     String(planFixture.heatmap.points.length),
   )
+  // The map draws a frame or two after the data arrives. A test may click a route at once.
+  await expect
+    .poll(async () => (await debugState(page)).renderedSelectedFeatures)
+    .toBeGreaterThan(0)
 }
 
 /** What the map itself reports: its layers, features, selection and heatmap weights. */

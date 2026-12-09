@@ -1,5 +1,5 @@
-import type { Checkpoint, RoutePlan } from '../api/types'
-import { RouteCard } from './RouteCard'
+import type { Checkpoint, RoutePlan, RoutePreview } from '../api/types'
+import { RouteCard, RouteHead } from './RouteCard'
 
 interface RouteListProps {
   routes: RoutePlan[]
@@ -36,12 +36,40 @@ function MileRuler({ scaleMi }: { scaleMi: number }) {
   )
 }
 
+/** The miles the full width of the strips stands for: the longest route's distance. */
+const scaleOf = (routes: { distance_mi: number }[]) =>
+  Math.max(1, ...routes.map((route) => route.distance_mi))
+
+/**
+ * The routes of a plan in the making, as soon as they are found: each at its
+ * real length on the mile scale, its strip still empty. The plan fills them in.
+ */
+export function PendingRoutes({ routes }: { routes: RoutePreview[] }) {
+  const scaleMi = scaleOf(routes)
+  return (
+    <div className="route-list" role="group" aria-label="Routes found">
+      {routes.map((route) => (
+        <div key={route.id} className="route-card pending">
+          <RouteHead id={route.id} durationS={route.duration_s} distanceMi={route.distance_mi} />
+          <span className="route-strip-track" aria-hidden="true">
+            <span
+              className="route-strip"
+              style={{ width: `${(route.distance_mi / scaleMi) * 100}%` }}
+            />
+          </span>
+        </div>
+      ))}
+      <MileRuler scaleMi={scaleMi} />
+    </div>
+  )
+}
+
 /**
  * The route options in the routing service's order (A, B, C), drawn as strips
  * on one mile scale so their lengths and risky stretches can be compared.
  */
 export function RouteList({ routes, selectedId, onSelect, onOpenCheckpoint }: RouteListProps) {
-  const scaleMi = Math.max(1, ...routes.map((route) => route.distance_mi))
+  const scaleMi = scaleOf(routes)
   return (
     <div className="route-list" role="group" aria-label="Route options">
       {routes.map((route) => (

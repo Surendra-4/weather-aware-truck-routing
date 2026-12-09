@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import plan from '../../e2e/fixtures/plan.json'
-import type { Checkpoint, TripPlan } from '../api/types'
+import routes from '../../e2e/fixtures/routes.json'
+import type { Checkpoint, RoutesFound, TripPlan } from '../api/types'
 import {
   checkpointCollection,
   checkpointPopup,
@@ -11,6 +12,8 @@ import {
 import {
   badgeCheckpoint,
   badgeKeepouts,
+  previewCollection,
+  previewLayer,
   routeCollection,
   selectedFilter,
   unselectedFilter,
@@ -24,6 +27,31 @@ const severe = routeB.checkpoints.find((checkpoint) => checkpoint.risk.level ===
 function checkpointWith(risk: Partial<Checkpoint['risk']>): Checkpoint {
   return { ...severe, risk: { ...severe.risk, ...risk } }
 }
+
+describe('routes found, before their weather is known', () => {
+  const found = routes as unknown as RoutesFound
+
+  it('makes one whole line per route, with no level to colour it by', () => {
+    const collection = previewCollection(found.routes)
+
+    expect(collection.features).toHaveLength(3)
+    expect(collection.features[0].geometry.coordinates).toEqual(found.routes[0].coordinates)
+    expect(collection.features.every((feature) => !('level' in feature.properties!))).toBe(true)
+  })
+
+  it('draws them in ink, as the casing of a route line with nothing inside', () => {
+    expect(previewLayer).toMatchObject({ type: 'line', paint: { 'line-color': '#111111' } })
+  })
+
+  it('follows the roads the plan will colour', () => {
+    const drawn = routeCollection(fixture.routes)
+    for (const route of found.routes) {
+      const segments = drawn.features.filter((feature) => feature.properties.route_id === route.id)
+      expect(segments[0].geometry.coordinates[0]).toEqual(route.coordinates[0])
+      expect(segments.at(-1)!.geometry.coordinates.at(-1)).toEqual(route.coordinates.at(-1))
+    }
+  })
+})
 
 describe('route features', () => {
   it('makes one line per segment, tagged with its route and level', () => {

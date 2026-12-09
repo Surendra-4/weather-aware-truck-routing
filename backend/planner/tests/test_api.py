@@ -1025,7 +1025,7 @@ def test_the_streamed_routes_have_what_the_page_draws(stream_service):
     _, lines = _stream_plan(_payload())
 
     found = lines[0]
-    assert set(found) == {"event", "routes", "checkpoints"}
+    assert set(found) == {"event", "routes", "checkpoints", "forecast_start"}
     assert found["checkpoints"] == 6 + 6 + 5
     assert [route["id"] for route in found["routes"]] == ["A", "B", "C"]
     for route in found["routes"]:
@@ -1035,6 +1035,13 @@ def test_the_streamed_routes_have_what_the_page_draws(stream_service):
         assert route["coordinates"][0] == [0.0, 0.0]
         assert route["coordinates"][-1] == [1.0, 1.0]
     assert [route["distance_mi"] for route in found["routes"]] == [120.0, 110.0, 100.0]
+
+
+def test_the_streamed_routes_name_the_hour_the_plans_heatmap_will_start_at(stream_service):
+    _, lines = _stream_plan(_payload(depart_at=_iso(NOW + timedelta(hours=2, minutes=40))))
+
+    assert lines[0]["forecast_start"] == "2026-12-08T22:00:00Z"
+    assert lines[0]["forecast_start"] == lines[1]["plan"]["heatmap"]["start"]
 
 
 def test_a_streamed_plan_carries_the_warnings_of_its_request(stream_service):

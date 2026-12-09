@@ -184,3 +184,49 @@ it('cannot be submitted again while a plan is on its way', () => {
 
   expect(screen.getByRole('button', { name: 'Planning…' })).toBeDisabled()
 })
+
+// ---- what the form tells the page before it is submitted ----
+
+it('reports each place as it is picked, and takes it back when it is typed over', async () => {
+  const onPlaces = vi.fn()
+  render(<TripForm onSubmit={vi.fn()} busy={false} onPlaces={onPlaces} />)
+  expect(onPlaces).toHaveBeenLastCalledWith(null, null)
+
+  fireEvent.change(origin(), { target: { value: 'chicago' } })
+  fireEvent.click(await screen.findByRole('option', { name: chicago.label }))
+  expect(onPlaces).toHaveBeenLastCalledWith(chicago, null)
+
+  fireEvent.change(destination(), { target: { value: 'denver' } })
+  fireEvent.click(await screen.findByRole('option', { name: denver.label }))
+  expect(onPlaces).toHaveBeenLastCalledWith(chicago, denver)
+
+  fireEvent.change(origin(), { target: { value: 'chicag' } })
+  expect(onPlaces).toHaveBeenLastCalledWith(null, denver)
+})
+
+it('reports a whole trip once both places are picked, and none while a field is unusable', async () => {
+  const onDraft = vi.fn()
+  render(<TripForm onSubmit={vi.fn()} busy={false} onDraft={onDraft} />)
+  expect(onDraft).toHaveBeenLastCalledWith(null)
+
+  fireEvent.change(origin(), { target: { value: 'chicago' } })
+  fireEvent.click(await screen.findByRole('option', { name: chicago.label }))
+  expect(onDraft).toHaveBeenLastCalledWith(null)
+
+  fireEvent.change(destination(), { target: { value: 'denver' } })
+  fireEvent.click(await screen.findByRole('option', { name: denver.label }))
+  const draft = onDraft.mock.lastCall![0]
+  expect(draft).toMatchObject({
+    origin: chicago,
+    destination: denver,
+    load_lb: 30000,
+    interval_mi: 25,
+  })
+  expect(draft.depart_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00[+-]\d{2}:\d{2}$/)
+
+  fireEvent.change(screen.getByLabelText('Load weight (lb)'), { target: { value: '42000' } })
+  expect(onDraft.mock.lastCall![0]).toMatchObject({ load_lb: 42000 })
+
+  fireEvent.change(screen.getByLabelText('Load weight (lb)'), { target: { value: '90000' } })
+  expect(onDraft).toHaveBeenLastCalledWith(null)
+})

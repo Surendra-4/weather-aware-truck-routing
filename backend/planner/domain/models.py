@@ -289,10 +289,12 @@ class RoutePreview:
 
 @dataclass(frozen=True)
 class RoutesFound:
-    """The first news of a plan: its routes, and how many checkpoints get a forecast."""
+    """The first news of a plan: its routes, how many checkpoints get a forecast,
+    and hour 0 of that forecast (the departure floored to the hour)."""
 
     routes: tuple[RoutePreview, ...]
     checkpoints: int
+    forecast_start: datetime
 
 
 @dataclass(frozen=True)

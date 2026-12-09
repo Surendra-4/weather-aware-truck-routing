@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import './App.css'
 import { health } from './api/client'
-import type { Checkpoint, TripPlan } from './api/types'
+import type { Checkpoint, Place, TripPlan } from './api/types'
 import { Attribution } from './components/Attribution'
 import { CheckpointTable } from './components/CheckpointTable'
 import { ForecastSlider } from './components/ForecastSlider'
 import { Legend } from './components/Legend'
 import { Notices } from './components/Notices'
 import { PlanError } from './components/PlanError'
+import { PlanProgress } from './components/PlanProgress'
 import { RecommendationBanner } from './components/RecommendationBanner'
-import { RouteList } from './components/RouteList'
+import { PendingRoutes, RouteList } from './components/RouteList'
 import { StripGuide } from './components/StripGuide'
 import { TripForm } from './components/TripForm'
 import { useHeatmap } from './hooks/useHeatmap'
@@ -18,7 +19,7 @@ import type { MapController } from './map/MapController'
 import { MapView } from './map/MapView'
 
 function App() {
-  const { status, plan, error, retryIn, submit, retry } = useTripPlan()
+  const { status, plan, error, retryIn, startedAt, found, submit, retry, prepare } = useTripPlan()
   const { data: heatmap, error: heatmapError, retry: retryHeatmap } = useHeatmap(plan)
   const [controller, setController] = useState<MapController | null>(null)
   // The route the driver picked, remembered with the plan it belongs to. A new
@@ -26,7 +27,8 @@ function App() {
   const [choice, setChoice] = useState<{ plan: TripPlan; routeId: string } | null>(null)
   // On a narrow screen the panel is a sheet under the map that can be folded away.
   const [sheetOpen, setSheetOpen] = useState(true)
-  const results = useRef<HTMLDivElement>(null)
+  // Where the answer goes: the progress of a plan in the making, then its results.
+  const outcome = useRef<HTMLDivElement>(null)
   const mapOverlay = useRef<HTMLDivElement>(null)
 
   const selected = plan
@@ -35,6 +37,9 @@ function App() {
       : plan.recommendation.route_id
     : null
   const route = plan?.routes.find((item) => item.id === selected) ?? plan?.routes[0]
+  // Hour 0 of the forecast. It is known as soon as the routes are found, so
+  // the slider takes its place then and waits there for the heatmap.
+  const forecastStart = plan?.heatmap.start ?? found?.forecast_start ?? null
 
   // One request on page load wakes the API before the first plan is asked for.
   useEffect(() => {
@@ -43,15 +48,18 @@ function App() {
     return () => wake.abort()
   }, [])
 
-  // The map is drawn by its controller. These effects only hand it new data.
+  // The map is drawn by its controller. These effects only hand it new data:
+  // the plan, or before it the routes of the plan in the making.
   useEffect(() => {
     if (!controller) return
-    if (!plan) {
+    if (!plan && !found) {
       controller.clear()
       return
     }
     // Keep the routes clear of what floats over the map: the legend at the top
-    // and everything from the slider's top edge down to the bottom.
+    // and everything from the slider's top edge down to the bottom. Both are
+    // on screen from the moment the routes are found, so the camera is set
+    // once and the plan does not move it again.
     const overlay = mapOverlay.current
     const panel = overlay?.parentElement
     if (overlay && panel) {
@@ -62,8 +70,9 @@ function App() {
         bottom: frame.bottom - overlay.getBoundingClientRect().top,
       })
     }
-    controller.showPlan(plan)
-  }, [controller, plan])
+    if (plan) controller.showPlan(plan)
+    else if (found) controller.showPreview(found.routes)
+  }, [controller, plan, found])
 
   useEffect(() => {
     if (!controller || !plan || !heatmap) return
@@ -72,11 +81,22 @@ function App() {
     controller.setHeatmap(plan.heatmap, heatmap.severity)
   }, [controller, plan, heatmap])
 
+  // The panel follows the answer: to the progress when the wait begins, and
+  // to the results when they arrive in its place.
+  const waiting = status === 'loading'
+  const routesFound = Boolean(found)
   useEffect(() => {
-    if (!plan) return
+    if (!plan && !waiting) return
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    results.current?.scrollIntoView?.({ block: 'start', behavior: still ? 'auto' : 'smooth' })
-  }, [plan])
+    outcome.current?.scrollIntoView?.({ block: 'start', behavior: still ? 'auto' : 'smooth' })
+  }, [plan, waiting, routesFound])
+
+  // The form's places are pinned on the map as they are picked.
+  const showPlaces = useCallback(
+    (origin: Place | null, destination: Place | null) =>
+      controller?.showPlaces(origin, destination),
+    [controller],
+  )
 
   /** The driver picked a route on the map. The controller has already highlighted it. */
   const routePickedOnMap = useCallback(
@@ -98,7 +118,8 @@ function App() {
   return (
     <div className="app-shell">
       <aside
-        className={`panel${sheetOpen ? '' : ' collapsed'}${plan ? '' : ' no-plan'}`}
+        // The sheet gives the map its room as soon as there are routes to draw on it.
+        className={`panel${sheetOpen ? '' : ' collapsed'}${forecastStart ? '' : ' no-plan'}`}
         aria-label="Trip planner"
       >
         <button
@@ -120,20 +141,23 @@ function App() {
           </p>
           <TripForm
             onSubmit={submit}
-            busy={status === 'loading'}
+            busy={waiting}
             serverErrors={error?.code === 'invalid_request' ? error.details : undefined}
+            onPlaces={showPlaces}
+            onDraft={prepare}
           />
-          {status === 'loading' && (
-            <p className="plan-status" role="status">
-              Finding truck routes and checking the weather along them…
-            </p>
+          {waiting && (
+            <div className="plan-wait" ref={outcome}>
+              <PlanProgress startedAt={startedAt} found={found} />
+              {found && <PendingRoutes routes={found.routes} />}
+            </div>
           )}
           {status === 'error' && error && (
             <PlanError error={error} retryIn={retryIn} onRetry={retry} />
           )}
-          {!plan && <StripGuide />}
+          {!plan && !found && <StripGuide />}
           {plan && (
-            <div className="results" ref={results}>
+            <div className="results" ref={outcome}>
               <RecommendationBanner recommendation={plan.recommendation} />
               <Notices plan={plan} />
               <RouteList
@@ -156,12 +180,12 @@ function App() {
       </aside>
       <main className="map-panel">
         <MapView onController={setController} onRouteSelect={routePickedOnMap} />
-        <Legend heatmap={Boolean(plan)} />
-        {plan && (
+        <Legend heatmap={Boolean(forecastStart)} />
+        {forecastStart && (
           <div className="map-overlay-bottom" ref={mapOverlay}>
             <ForecastSlider
-              key={plan.heatmap.start}
-              start={plan.heatmap.start}
+              key={forecastStart}
+              start={forecastStart}
               disabled={!heatmap}
               error={heatmapError?.message ?? null}
               onRetry={retryHeatmap}
