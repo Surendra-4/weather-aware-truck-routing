@@ -1,0 +1,63 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {"type": "Point", "coordinates": [-87.6244, 41.8756]},
+      "properties": {
+        "name": "Chicago",
+        "state": "Illinois",
+        "country": "United States",
+        "countrycode": "US"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {"type": "Point", "coordinates": [-87.6359, 41.8789]},
+      "properties": {
+        "housenumber": "233",
+        "street": "South Wacker Drive",
+        "city": "Chicago",
+        "state": "Illinois",
+        "country": "United States",
+        "countrycode": "US"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {"type": "Point", "coordinates": [-87.6356, 41.5061]},
+      "properties": {
+        "name": "Chicago Heights",
+        "city": "Chicago Heights",
+        "state": "Illinois",
+        "country": "United States",
+        "countrycode": "US"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {"type": "Point", "coordinates": [-87.65, 41.85]},
+      "properties": {
+        "name": "Chicago",
+        "state": "Illinois",
+        "country": "United States",
+        "countrycode": "US"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {"type": "Point", "coordinates": [-87.7, 41.9]},
+      "properties": {"countrycode": "US"}
+    },
+    {
+      "type": "Feature",
+      "geometry": {"type": "Point", "coordinates": [-0.1276, 51.5072]},
+      "properties": {
+        "name": "Chicago Avenue",
+        "city": "London",
+        "country": "United Kingdom",
+        "countrycode": "GB"
+      }
+    }
+  ]
+}
