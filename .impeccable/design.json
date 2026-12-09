@@ -185,11 +185,11 @@
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Reading text at normal width."
+        "purpose": "Reading text at normal width. The wait's status sentence uses the size at weight 700."
       },
       "body-small": {
         "displayName": "Body small",
-        "purpose": "Lede, reasons, status and error text."
+        "purpose": "Lede, reasons, the wait's detail line and error text."
       },
       "control": {
         "displayName": "Control",
@@ -197,7 +197,7 @@
       },
       "figure": {
         "displayName": "Figure",
-        "purpose": "Checkpoint table figures and interval cells. Condensed width (--condensed, 78%), tabular numerals."
+        "purpose": "Checkpoint table figures, interval cells and the seconds counted during a wait. Condensed width (--condensed, 78%), tabular numerals."
       },
       "note": {
         "displayName": "Note",
@@ -244,7 +244,7 @@
       {
         "name": "plan-sweep",
         "value": "1.3s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate",
-        "purpose": "A 28%-wide ink bar travels along the 4px section rule while a plan loads."
+        "purpose": "A 28%-wide ink bar travels from end to end of the stretch of the wait's 4px rule that stands for the step in hand."
       },
       {
         "name": "map-ease",
@@ -254,12 +254,17 @@
       {
         "name": "map-fit",
         "value": "700ms",
-        "purpose": "The map fits the plan's routes."
+        "purpose": "The map fits the places picked in the form, the routes found, and the plan's routes; it eases to a single place at zoom 5 in the same time."
+      },
+      {
+        "name": "panel-scroll",
+        "value": "scrollIntoView({ block: 'start', behavior: 'smooth' })",
+        "purpose": "The panel scrolls to the wait when it begins and when the routes are found, with 12px of air above; the results then take its place."
       },
       {
         "name": "reduced-motion",
         "value": "animation: none; transition: none",
-        "purpose": "All of the above stop under prefers-reduced-motion."
+        "purpose": "All of the above stop under prefers-reduced-motion, and the panel scrolls to the wait without smoothing. The wait's steps, sentence and seconds stay."
       }
     ],
     "breakpoints": [
@@ -319,12 +324,20 @@
       "css": ".ds-rec { font-family: 'Encode Sans', system-ui, sans-serif; align-items: start; border-top: 4px solid var(--ink, #111111); color: var(--ink, #111111); display: grid; gap: 14px; grid-template-columns: auto 1fr; padding-top: 14px; width: 398px; } .ds-rec-letter { background: var(--ink, #111111); color: var(--paper, #ffffff); display: grid; font-size: 2rem; font-stretch: var(--expanded, 125%); font-weight: 700; height: 56px; line-height: 1; place-items: center; width: 56px; } .ds-rec-headline { font-size: 1.1875rem; font-stretch: var(--semi-expanded, 112%); font-weight: 700; line-height: 1.25; margin: 0; text-wrap: balance; } .ds-rec-reasons { color: var(--ink-2, #444444); font-size: 0.875rem; font-weight: 500; list-style: none; margin: 6px 0 0; padding: 0; }"
     },
     {
+      "name": "Plan Wait",
+      "kind": "custom",
+      "refersTo": "route-letter",
+      "description": "The wait for a plan as its two real steps: two stretches of the 4px rule at 3fr and 1fr, the finished one ink and ink sweeping along the one in hand, over the status sentence, the seconds passed and a detail line. Under it, the routes found at their real length on the mile scale with empty strips.",
+      "html": "<div class=\"ds-wait\"><div class=\"ds-wait-progress\"><div class=\"ds-wait-steps\"><i class=\"ds-wait-done\"></i><i class=\"ds-wait-active\"></i></div><div class=\"ds-wait-says\"><p class=\"ds-wait-status\">Reading the forecast at 96 checkpoints</p><p class=\"ds-wait-detail\">Step 2 of 2. 3 routes found, 1,006 to 1,167 mi.</p></div><span class=\"ds-wait-elapsed\">7 s</span></div><div class=\"ds-wait-routes\"><div class=\"ds-wait-route\"><div class=\"ds-wait-head\"><span class=\"ds-wait-id\">A</span><span class=\"ds-wait-facts\"><b>13 h 49 min</b> · 1,005.6 mi</span></div><span class=\"ds-wait-strip\" style=\"width:86.2%\"></span></div><div class=\"ds-wait-route\"><div class=\"ds-wait-head\"><span class=\"ds-wait-id\">B</span><span class=\"ds-wait-facts\"><b>16 h 24 min</b> · 1,166.5 mi</span></div><span class=\"ds-wait-strip\" style=\"width:100%\"></span></div></div></div>",
+      "css": ".ds-wait { font-family: 'Encode Sans', system-ui, sans-serif; color: var(--ink, #111111); font-size: 0.9375rem; font-variant-numeric: tabular-nums; line-height: 1.4; width: 398px; } .ds-wait-progress { align-items: baseline; column-gap: 12px; display: grid; grid-template-columns: 1fr auto; } .ds-wait-steps { display: grid; gap: 4px; grid-column: 1 / -1; grid-template-columns: 3fr 1fr; margin-bottom: 12px; } .ds-wait-steps i { background: var(--rule-soft, #d9d9d6); height: 4px; overflow: hidden; position: relative; } .ds-wait-steps .ds-wait-done { background: var(--ink, #111111); } .ds-wait-active::before { animation: ds-wait-sweep 1.3s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate; background: var(--ink, #111111); content: ''; inset: 0 auto 0 0; position: absolute; width: 28%; } @keyframes ds-wait-sweep { to { transform: translateX(257.2%); } } .ds-wait-says { grid-column: 1; grid-row: 2; } .ds-wait-status { font-weight: 700; margin: 0; } .ds-wait-detail { color: var(--ink-2, #444444); font-size: 0.875rem; font-weight: 500; margin: 2px 0 0; } .ds-wait-elapsed { font-size: 0.875rem; font-stretch: var(--condensed, 78%); font-weight: 500; grid-column: 2; grid-row: 2; } .ds-wait-routes { border-top: 4px solid var(--ink, #111111); margin-top: 20px; } .ds-wait-route { border-top: 1px solid var(--ink, #111111); display: grid; gap: 7px; padding: 10px 0 11px; } .ds-wait-route:first-child { border-top: 0; } .ds-wait-head { align-items: center; display: flex; gap: 9px; } .ds-wait-id { border: 1.5px solid var(--ink, #111111); display: grid; font-size: 0.8125rem; font-weight: 700; height: 22px; line-height: 1; place-items: center; width: 22px; } .ds-wait-facts { font-weight: 500; } .ds-wait-facts b { font-weight: 600; } .ds-wait-strip { background: var(--ground, #f3f3f1); box-shadow: 0 0 0 1px var(--ink, #111111); display: block; height: 7px; } @media (prefers-reduced-motion: reduce) { .ds-wait-active::before { animation: none; } }"
+    },
+    {
       "name": "Route Strips",
       "kind": "custom",
       "refersTo": "route-letter",
       "description": "The signature: routes as strips on one shared mile scale, risk in travel order, a ruler beneath with a figure under every tick. A route that is not selected is head plus a 7px strip; the selected one has a 16px strip, its arrival and average risk, and the miles at each level.",
       "html": "<div class=\"ds-routes\"><div class=\"ds-route ds-route-selected\"><div class=\"ds-route-head\"><span class=\"ds-route-id\">A</span><span class=\"ds-route-facts\"><b>13 h 49 min</b> · 1,005.6 mi</span><span class=\"ds-route-tag\">Recommended</span></div><span class=\"ds-strip\" style=\"width:86.2%\"><i style=\"flex-grow:762;background:#2e9e5b\"></i><i style=\"flex-grow:25;background:#f2c230\"></i><i style=\"flex-grow:143;background:#d7352b\"></i><i style=\"flex-grow:75;background:#7b2d8e\"></i></span><span class=\"ds-route-note\">Arrives Wed, Dec 9, 12:19 PM CST · Avg risk 0.75 (0–4)</span><span class=\"ds-level-miles\"><span><i class=\"ds-route-swatch\" style=\"background:#2e9e5b\"></i>Low 762.5 mi</span><span><i class=\"ds-route-swatch\" style=\"background:#f2c230\"></i>Moderate 25 mi</span><span><i class=\"ds-route-swatch\" style=\"background:#d7352b\"></i>Severe 143.1 mi</span><span><i class=\"ds-route-swatch\" style=\"background:#7b2d8e\"></i>No Travel 75 mi</span></span></div><div class=\"ds-route\"><div class=\"ds-route-head\"><span class=\"ds-route-id\">B</span><span class=\"ds-route-facts\"><b>16 h 24 min</b> · 1,166.5 mi</span></div><span class=\"ds-strip\" style=\"width:100%\"><i style=\"flex-grow:730;background:#2e9e5b\"></i><i style=\"flex-grow:136;background:#d7352b\"></i><i style=\"flex-grow:300;background:#7b2d8e\"></i></span></div><div class=\"ds-ruler\"><span style=\"left:0\">0 mi</span><span style=\"left:21.4%\">250</span><span style=\"left:42.9%\">500</span><span style=\"left:64.3%\">750</span><span style=\"left:85.7%\">1,000</span></div></div>",
-      "css": ".ds-routes { font-family: 'Encode Sans', system-ui, sans-serif; border-top: 4px solid var(--ink, #111111); color: var(--ink, #111111); font-variant-numeric: tabular-nums; width: 398px; } .ds-route { border-top: 1px solid var(--ink, #111111); cursor: pointer; display: grid; gap: 7px; padding: 10px 0 11px; } .ds-route:first-child { border-top: 0; } .ds-route:hover { background: var(--ground, #f3f3f1); box-shadow: -10px 0 0 var(--ground, #f3f3f1), 10px 0 0 var(--ground, #f3f3f1); } .ds-route-head { align-items: center; display: flex; gap: 9px; } .ds-route-id { border: 1.5px solid var(--ink, #111111); display: grid; font-size: 0.8125rem; font-weight: 700; height: 22px; line-height: 1; place-items: center; width: 22px; } .ds-route-selected .ds-route-id { background: var(--ink, #111111); color: var(--paper, #ffffff); } .ds-route-facts { font-size: 0.9375rem; font-weight: 500; } .ds-route-facts b { font-weight: 600; } .ds-route-selected .ds-route-facts b { font-weight: 700; } .ds-route-tag { background: var(--ink, #111111); color: var(--paper, #ffffff); font-size: 0.75rem; font-stretch: var(--condensed, 78%); font-weight: 700; letter-spacing: 0.05em; margin-left: auto; padding: 2px 6px; text-transform: uppercase; } .ds-strip { box-shadow: 0 0 0 1px var(--ink, #111111); display: flex; height: 7px; transition: height 160ms cubic-bezier(0.2, 0.8, 0.2, 1); } .ds-strip i { min-width: 1px; } .ds-route-selected .ds-strip { height: 16px; } .ds-route-note, .ds-level-miles { font-size: 0.8125rem; font-stretch: var(--condensed, 78%); font-weight: 500; } .ds-route-note { color: var(--ink-2, #444444); } .ds-level-miles { display: flex; flex-wrap: wrap; gap: 2px 10px; } .ds-level-miles > span { align-items: center; display: inline-flex; white-space: nowrap; } .ds-route-swatch { border: 1px solid var(--ink, #111111); display: inline-block; height: 10px; margin-right: 5px; width: 10px; } .ds-ruler { border-top: 1.5px solid var(--ink, #111111); color: var(--ink-2, #444444); font-size: 0.75rem; font-stretch: var(--condensed, 78%); height: 22px; position: relative; } .ds-ruler span { line-height: 1; padding-top: 9px; position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; } .ds-ruler span::before { background: var(--ink, #111111); content: ''; height: 6px; left: 50%; position: absolute; top: 0; transform: translateX(-50%); width: 1.5px; } .ds-ruler span:first-child { transform: none; } .ds-ruler span:first-child::before { left: 0; transform: none; } @media (prefers-reduced-motion: reduce) { .ds-strip { transition: none; } }"
+      "css": ".ds-routes { font-family: 'Encode Sans', system-ui, sans-serif; border-top: 4px solid var(--ink, #111111); color: var(--ink, #111111); font-variant-numeric: tabular-nums; width: 398px; } .ds-route { border-top: 1px solid var(--ink, #111111); cursor: pointer; display: grid; gap: 7px; padding: 10px 0 11px; } .ds-route:first-child { border-top: 0; } .ds-route:hover { background: var(--ground, #f3f3f1); box-shadow: -10px 0 0 var(--ground, #f3f3f1), 10px 0 0 var(--ground, #f3f3f1); } .ds-route-head { align-items: center; display: flex; gap: 9px; } .ds-route-id { border: 1.5px solid var(--ink, #111111); display: grid; font-size: 0.8125rem; font-weight: 700; height: 22px; line-height: 1; place-items: center; width: 22px; } .ds-route-selected .ds-route-id { background: var(--ink, #111111); color: var(--paper, #ffffff); } .ds-route-facts { font-size: 0.9375rem; font-weight: 500; } .ds-route-facts b { font-weight: 600; } .ds-route-selected .ds-route-facts b { font-weight: 700; } .ds-route-tag { background: var(--ink, #111111); color: var(--paper, #ffffff); font-size: 0.75rem; font-stretch: var(--condensed, 78%); font-weight: 700; letter-spacing: 0.04em; margin-left: auto; padding: 2px 6px; text-transform: uppercase; } .ds-strip { box-shadow: 0 0 0 1px var(--ink, #111111); display: flex; height: 7px; transition: height 160ms cubic-bezier(0.2, 0.8, 0.2, 1); } .ds-strip i { min-width: 1px; } .ds-route-selected .ds-strip { height: 16px; } .ds-route-note, .ds-level-miles { font-size: 0.8125rem; font-stretch: var(--condensed, 78%); font-weight: 500; } .ds-route-note { color: var(--ink-2, #444444); } .ds-level-miles { display: flex; flex-wrap: wrap; gap: 2px 10px; } .ds-level-miles > span { align-items: center; display: inline-flex; white-space: nowrap; } .ds-route-swatch { border: 1px solid var(--ink, #111111); display: inline-block; height: 10px; margin-right: 5px; width: 10px; } .ds-ruler { border-top: 1.5px solid var(--ink, #111111); color: var(--ink-2, #444444); font-size: 0.75rem; font-stretch: var(--condensed, 78%); height: 22px; position: relative; } .ds-ruler span { line-height: 1; padding-top: 9px; position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; } .ds-ruler span::before { background: var(--ink, #111111); content: ''; height: 6px; left: 50%; position: absolute; top: 0; transform: translateX(-50%); width: 1.5px; } .ds-ruler span:first-child { transform: none; } .ds-ruler span:first-child::before { left: 0; transform: none; } @media (prefers-reduced-motion: reduce) { .ds-strip { transition: none; } }"
     },
     {
       "name": "Level Key",
@@ -361,7 +374,7 @@
   ],
   "narrative": {
     "northStar": "The Strip Map",
-    "overview": "A strip map straightens a road into a line and reads it from one end to the other; a road-atlas mileage chart sets every distance on one ruled grid. This system is built from those two printed objects. A route is a line, so it is drawn as one: each route becomes a strip on a shared mile scale, coloured in travel order by the weather risk the truck will meet there. Everything else on the screen is the paper that strip is printed on: white ground, black ink, ruled lines, one typeface.\n\nThe screen is dense and quiet. There is no accent colour, no blurred shadow and no rounded control. Hierarchy comes from line weight (4px, 1.5px, 1px), from the width of the type (condensed, normal, expanded) and from inversion (ink ground, white type). Hue is reserved for data: the only colours a driver sees in the interface are the five risk levels, and each one always stands beside its name.\n\nNothing moves unless the data changed. A strip grows when its route is selected, the section rule sweeps while a plan loads, and the forecast slider drives the heatmap. All of it stops under `prefers-reduced-motion`.",
+    "overview": "A strip map straightens a road into a line and reads it from one end to the other; a road-atlas mileage chart sets every distance on one ruled grid. This system is built from those two printed objects. A route is a line, so it is drawn as one: each route becomes a strip on a shared mile scale, coloured in travel order by the weather risk the truck will meet there. Everything else on the screen is the paper that strip is printed on: white ground, black ink, ruled lines, one typeface.\n\nThe screen is dense and quiet. There is no accent colour, no blurred shadow and no rounded control. Hierarchy comes from line weight (4px, 1.5px, 1px), from the width of the type (condensed, normal, expanded) and from inversion (ink ground, white type). Hue is reserved for data: the only colours a driver sees in the interface are the five risk levels, and each one always stands beside its name.\n\nNothing moves unless the data changed. A strip grows when its route is selected. While a plan is being made, ink sweeps along the stretch of rule for the step in hand, the panel scrolls to the wait, and the map moves to the places picked and then to the routes found. The forecast slider drives the heatmap. All of it stops under `prefers-reduced-motion`; the wait's steps, its sentence and its count of seconds are text and stay.",
     "keyCharacteristics": [
       "Routes drawn as strips on one shared mile scale, with a ruler beneath.",
       "Paper, ink and a ground tint; no accent colour.",
@@ -417,7 +430,8 @@
       "**Do** give every control a thumb must hit at least 44px under a coarse pointer.",
       "**Do** draw a control's mark (a close mark, an information mark) in ink strokes.",
       "**Do** signal errors and focus with heavier ink (3px), never with a colour.",
-      "**Do** stop all motion under `prefers-reduced-motion`."
+      "**Do** stop all motion under `prefers-reduced-motion`.",
+      "**Do** show a wait as its real steps, with the seconds that have passed, and draw what is already known (places, routes, their lengths) as soon as it is known."
     ],
     "donts": [
       "**Don't** add an accent colour, or use a level colour for a button, link, heading, border or decoration.",
@@ -426,7 +440,9 @@
       "**Don't** add a second typeface to the page, or use the expanded width for labels. Text drawn inside the map uses the base map's font and is the one exception.",
       "**Don't** write a grey or a width as a literal; use a named neutral and a width token.",
       "**Don't** summarise a route as a by-level bar that hides where the risk falls; order on the strip is travel order.",
-      "**Don't** animate anything that is not a change in the data."
+      "**Don't** animate anything that is not a change in the data.",
+      "**Don't** show an estimate of how far along a wait is: no percentage, no bar that fills by a guess.",
+      "**Don't** put a level colour, or a stand-in for one, on a route whose weather is not known; its strip is ground and its line on the map is paper."
     ]
   }
 }
