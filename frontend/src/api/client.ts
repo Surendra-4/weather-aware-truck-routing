@@ -4,12 +4,22 @@ import {
   type HeatmapGrid,
   type HeatmapResponse,
   type PlanRequest,
+  type RoutesFound,
   type SuggestResponse,
   type TripPlan,
 } from './types'
 
 /** Shown when no answer came back at all. Every other message is written by the server. */
 export const NETWORK_MESSAGE = 'Could not reach the server. Check your connection and try again.'
+
+/** The answer type that makes the server send a plan in lines, as each is ready. */
+const STREAM_TYPE = 'application/x-ndjson'
+
+/** A line of a streamed plan. */
+type PlanEvent =
+  | ({ event: 'routes' } & RoutesFound)
+  | { event: 'plan'; plan: TripPlan }
+  | ({ event: 'error' } & ApiErrorBody)
 
 /** True for the error `fetch` throws when its AbortSignal fires. */
 export function isAbortError(error: unknown): boolean {
@@ -19,40 +29,104 @@ export function isAbortError(error: unknown): boolean {
   )
 }
 
-/**
- * Call the API and return the parsed body.
- *
- * Throws `ApiError` for an error answer (with the server's code, message,
- * details and retry time) and for no answer at all (code `network_error`).
- * An aborted request rethrows the abort, so callers can tell it apart.
- */
-async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const headers = init.body ? { 'Content-Type': 'application/json' } : undefined
-  let response: Response
-  let body: unknown
-  try {
-    response = await fetch(url, { ...init, headers })
-    body = await response.json().catch((error: unknown) => {
-      if (isAbortError(error)) throw error
-      return null
-    })
-  } catch (error) {
-    if (isAbortError(error)) throw error
-    throw new ApiError('network_error', NETWORK_MESSAGE)
-  }
-  if (response.ok) return body as T
-  const failure = (body as ApiErrorBody | null)?.error
-  if (!failure) throw new ApiError(`http_${response.status}`, NETWORK_MESSAGE)
-  throw new ApiError(
-    failure.code,
-    failure.message,
-    failure.retry_after_s ?? null,
-    failure.details ?? {},
-  )
+const lost = () => new ApiError('network_error', NETWORK_MESSAGE)
+
+/** The `ApiError` for an error envelope, or for an answer that has none. */
+function failure(body: unknown, status: number): ApiError {
+  const error = (body as ApiErrorBody | null)?.error
+  if (!error) return new ApiError(`http_${status}`, NETWORK_MESSAGE)
+  return new ApiError(error.code, error.message, error.retry_after_s ?? null, error.details ?? {})
 }
 
-export function planTrip(input: PlanRequest, signal?: AbortSignal): Promise<TripPlan> {
-  return request('/api/plan', { method: 'POST', body: JSON.stringify(input), signal })
+/** Send a request. A body is sent as JSON. No answer at all is `network_error`. */
+async function send(url: string, init: RequestInit, accept?: string): Promise<Response> {
+  const headers: Record<string, string> = {}
+  if (init.body) headers['Content-Type'] = 'application/json'
+  if (accept) headers.Accept = accept
+  try {
+    return await fetch(url, { ...init, headers })
+  } catch (error) {
+    if (isAbortError(error)) throw error
+    throw lost()
+  }
+}
+
+/**
+ * Return the parsed body of an answer.
+ *
+ * Throws `ApiError` for an error answer, with the server's code, message,
+ * details and retry time. An aborted request rethrows the abort, so callers
+ * can tell it apart.
+ */
+async function parsed<T>(response: Response): Promise<T> {
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch (error) {
+    if (isAbortError(error)) throw error
+    body = null
+  }
+  if (response.ok) return body as T
+  throw failure(body, response.status)
+}
+
+async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
+  return parsed(await send(url, init))
+}
+
+/** Yield each line of a streamed answer, parsed, as it arrives. */
+async function* jsonLines(body: ReadableStream<Uint8Array>): AsyncGenerator<unknown> {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let pending = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    pending += decoder.decode(value, { stream: !done })
+    const lines = pending.split('\n')
+    // The last piece is a line still on its way, or empty.
+    pending = done ? '' : lines.pop()!
+    for (const line of lines) if (line.trim()) yield JSON.parse(line)
+    if (done) return
+  }
+}
+
+/**
+ * Plan a trip. `onRoutes` is called with the routes as soon as the routing
+ * service has found them, while their weather is still being read.
+ *
+ * The server sends the plan in two lines. An answer that is one JSON document
+ * (every error before the routes are found, or a server that does not stream)
+ * is read as it always was.
+ */
+export async function planTrip(
+  input: PlanRequest,
+  signal?: AbortSignal,
+  onRoutes?: (found: RoutesFound) => void,
+): Promise<TripPlan> {
+  const init = { method: 'POST', body: JSON.stringify(input), signal }
+  const response = await send('/api/plan', init, `${STREAM_TYPE}, application/json`)
+  const streamed = response.headers.get('Content-Type')?.startsWith(STREAM_TYPE)
+  if (!response.ok || !streamed || !response.body) return parsed(response)
+  try {
+    for await (const line of jsonLines(response.body)) {
+      const event = line as PlanEvent
+      if (event.event === 'routes') onRoutes?.(event)
+      else if (event.event === 'plan') return event.plan
+      else if (event.event === 'error') throw failure(event, response.status)
+    }
+  } catch (error) {
+    if (error instanceof ApiError || isAbortError(error)) throw error
+    // The connection dropped part-way, or a line was cut short.
+  }
+  throw lost()
+}
+
+/**
+ * Ask the server to find a trip's routes ahead of its plan. The routing service
+ * is most of the wait, and the plan that follows starts from what this found.
+ */
+export function prepareRoutes(input: PlanRequest, signal?: AbortSignal): Promise<null> {
+  return request('/api/plan/prepare', { method: 'POST', body: JSON.stringify(input), signal })
 }
 
 export function fetchSuggestions(query: string, signal?: AbortSignal): Promise<SuggestResponse> {

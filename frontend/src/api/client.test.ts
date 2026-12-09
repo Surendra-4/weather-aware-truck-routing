@@ -1,5 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { NETWORK_MESSAGE, fetchHeatmap, fetchSuggestions, isAbortError, planTrip } from './client'
+import found from '../../e2e/fixtures/routes.json'
+import {
+  NETWORK_MESSAGE,
+  fetchHeatmap,
+  fetchSuggestions,
+  isAbortError,
+  planTrip,
+  prepareRoutes,
+} from './client'
 import { ApiError, type PlanRequest } from './types'
 
 const request: PlanRequest = {
@@ -14,6 +22,22 @@ function answer(status: number, body: unknown): Response {
   return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })
 }
 
+/** A streamed answer whose body arrives in the given pieces, or breaks off with `failure`. */
+function stream(pieces: string[], failure?: unknown): Response {
+  const encoder = new TextEncoder()
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const piece of pieces) controller.enqueue(encoder.encode(piece))
+      if (failure) controller.error(failure)
+      else controller.close()
+    },
+  })
+  return new Response(body, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } })
+}
+
+const routesLine = `${JSON.stringify({ event: 'routes', ...found })}\n`
+const planLine = `${JSON.stringify({ event: 'plan', plan: { routes: [] }, timing: 'x' })}\n`
+
 afterEach(() => vi.unstubAllGlobals())
 
 it('posts the plan request as JSON and returns the parsed plan', async () => {
@@ -25,7 +49,97 @@ it('posts the plan request as JSON and returns the parsed plan', async () => {
   const [url, init] = fetchMock.mock.calls[0]
   expect(url).toBe('/api/plan')
   expect(init.method).toBe('POST')
-  expect(init.headers).toEqual({ 'Content-Type': 'application/json' })
+  // A stream is asked for first; one JSON document is still understood.
+  expect(init.headers).toEqual({
+    'Content-Type': 'application/json',
+    Accept: 'application/x-ndjson, application/json',
+  })
+  expect(JSON.parse(init.body)).toEqual(request)
+})
+
+it('hands over the routes of a streamed plan as soon as they arrive, then returns the plan', async () => {
+  // The pieces do not end where the lines end, as on a real connection.
+  const half = Math.floor(routesLine.length / 2)
+  const pieces = [routesLine.slice(0, half), routesLine.slice(half) + planLine.slice(0, 9)]
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(stream([...pieces, planLine.slice(9)])))
+  const onRoutes = vi.fn()
+
+  const plan = await planTrip(request, undefined, onRoutes)
+
+  expect(plan).toEqual({ routes: [] })
+  expect(onRoutes).toHaveBeenCalledTimes(1)
+  expect(onRoutes.mock.calls[0][0]).toMatchObject({
+    checkpoints: found.checkpoints,
+    forecast_start: found.forecast_start,
+  })
+  expect(onRoutes.mock.calls[0][0].routes.map((route: { id: string }) => route.id)).toEqual([
+    'A',
+    'B',
+    'C',
+  ])
+})
+
+it('reads a streamed plan whose last line has no line break', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(stream([routesLine, planLine.trimEnd()])))
+
+  await expect(planTrip(request)).resolves.toEqual({ routes: [] })
+})
+
+it('turns the error line of a streamed plan into the same ApiError as an error answer', async () => {
+  const error = {
+    code: 'weather_rate_limited',
+    message: 'The weather service is busy. Please try again shortly.',
+    details: {},
+    retry_after_s: 42,
+  }
+  const errorLine = `${JSON.stringify({ event: 'error', error })}\n`
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(stream([routesLine, errorLine])))
+  const onRoutes = vi.fn()
+
+  const failure = await planTrip(request, undefined, onRoutes).catch((thrown: unknown) => thrown)
+
+  expect(onRoutes).toHaveBeenCalledTimes(1)
+  expect(failure).toBeInstanceOf(ApiError)
+  expect(failure).toMatchObject({ code: 'weather_rate_limited', retryAfterS: 42 })
+})
+
+it.each([
+  ['ends before the plan', [routesLine]],
+  ['is cut off in the middle of a line', [routesLine, planLine.slice(0, 20)]],
+])('reports a stream that %s as an unreachable server', async (_, pieces) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(stream(pieces)))
+
+  await expect(planTrip(request)).rejects.toMatchObject({
+    code: 'network_error',
+    message: NETWORK_MESSAGE,
+  })
+})
+
+it('reports a connection that drops during the stream as an unreachable server', async () => {
+  const dropped = stream([routesLine], new TypeError('network error'))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(dropped))
+
+  await expect(planTrip(request)).rejects.toMatchObject({ code: 'network_error' })
+})
+
+it('lets a stream that is aborted surface as an abort', async () => {
+  const aborted = stream([routesLine], new DOMException('Aborted', 'AbortError'))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(aborted))
+
+  const failure = await planTrip(request).catch((thrown: unknown) => thrown)
+
+  expect(isAbortError(failure)).toBe(true)
+})
+
+it('asks for the routes of a trip ahead of its plan, and expects nothing back', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  await expect(prepareRoutes(request)).resolves.toBeNull()
+
+  const [url, init] = fetchMock.mock.calls[0]
+  expect(url).toBe('/api/plan/prepare')
+  expect(init.method).toBe('POST')
   expect(JSON.parse(init.body)).toEqual(request)
 })
 
@@ -105,7 +219,7 @@ it('asks for suggestions with the query encoded and no body', async () => {
 
   const [url, init] = fetchMock.mock.calls[0]
   expect(url).toBe('/api/geocode/suggest?q=st.%20louis%20%26%20co')
-  expect(init.headers).toBeUndefined()
+  expect(init.headers).toEqual({})
 })
 
 it('asks for the heatmap of a plan grid with the load weight', async () => {

@@ -299,6 +299,7 @@ def routes_found_json(found: RoutesFound) -> dict:
             for route in found.routes
         ],
         "checkpoints": found.checkpoints,
+        "forecast_start": iso(found.forecast_start),
     }
 
 

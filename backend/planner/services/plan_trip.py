@@ -147,6 +147,7 @@ class FoundRoutes:
                 for index, item in enumerate(self.sampled)
             ),
             checkpoints=sum(len(item.positions) for item in self.sampled),
+            forecast_start=floor_hour(self.trip.depart_at),
         )
 
 

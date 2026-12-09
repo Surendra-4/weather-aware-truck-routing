@@ -1,11 +1,13 @@
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
 import type { ExpressionSpecification, FilterSpecification, LayerSpecification } from 'maplibre-gl'
-import type { Checkpoint, RiskLevel, RoutePlan } from '../api/types'
+import type { Checkpoint, RiskLevel, RoutePlan, RoutePreview } from '../api/types'
 import { formatDuration, formatMiles } from '../lib/format'
 import { riskLabels } from '../lib/risk'
 import { INK, levelColor } from './colors'
 
 export const ROUTES_SOURCE = 'routes'
+/** Source and layer for routes that have been found but not yet weighed against the weather. */
+export const PREVIEW_ROUTES = 'routes-preview'
 /** Source and layer that hold each badge's place among the map's labels. */
 export const BADGE_KEEPOUTS = 'badge-keepouts'
 
@@ -37,6 +39,18 @@ export function routeCollection(routes: RoutePlan[]): RouteCollection {
   return { type: 'FeatureCollection', features }
 }
 
+/** One line per route of a plan in the making. */
+export function previewCollection(routes: RoutePreview[]): FeatureCollection<LineString> {
+  return {
+    type: 'FeatureCollection',
+    features: routes.map((route) => ({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: route.coordinates },
+    })),
+  }
+}
+
 /** Filter matching the selected route's features. */
 export function selectedFilter(routeId: string | null): FilterSpecification {
   return ['==', ['get', 'route_id'], routeId ?? '']
@@ -55,6 +69,18 @@ const roundLine = { 'line-cap': 'round', 'line-join': 'round' } as const
  */
 export function byZoom(far: number, near: number): ExpressionSpecification {
   return ['interpolate', ['linear'], ['zoom'], 3, far, 6, near]
+}
+
+/**
+ * Routes whose weather is not known yet: the ink casing of a route line with
+ * no colour in it. The plan draws its own lines over the same roads.
+ */
+export const previewLayer: LayerSpecification = {
+  id: PREVIEW_ROUTES,
+  type: 'line',
+  source: PREVIEW_ROUTES,
+  layout: roundLine,
+  paint: { 'line-color': INK, 'line-width': byZoom(2, 3) },
 }
 
 /**

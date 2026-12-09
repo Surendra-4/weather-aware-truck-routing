@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { fetchSuggestions } from '../api/client'
 import type { Place, PlanRequest } from '../api/types'
 import { SUGGEST_MIN_CHARS } from '../hooks/useLocationSuggest'
@@ -33,6 +33,18 @@ interface TripFormProps {
   busy: boolean
   /** Field messages from the server's `invalid_request` answer, keyed as the API names them. */
   serverErrors?: Record<string, string>
+  /** Told the places picked so far, each time one is picked or typed over. */
+  onPlaces?: (origin: Place | null, destination: Place | null) => void
+  /** Told the trip the form holds whenever it changes: a full request, or null while it has none. */
+  onDraft?: (request: PlanRequest | null) => void
+}
+
+/** The load as a whole number of pounds within the limits, or null. */
+function parseLoad(text: string): number | null {
+  const loadLb = Number(text)
+  const valid =
+    text.trim() !== '' && Number.isInteger(loadLb) && loadLb >= 0 && loadLb <= MAX_LOAD_LB
+  return valid ? loadLb : null
 }
 
 /** Map the server's field names (origin.lat, depart_at, ...) to this form's fields. */
@@ -63,7 +75,7 @@ async function firstSuggestion(text: string): Promise<Place | null> {
  * It stays on screen after a plan loads, so one value can be changed and the
  * trip planned again.
  */
-export function TripForm({ onSubmit, busy, serverErrors = {} }: TripFormProps) {
+export function TripForm({ onSubmit, busy, serverErrors = {}, onPlaces, onDraft }: TripFormProps) {
   const [origin, setOrigin] = useState<PlaceField>({ text: '', place: null })
   const [destination, setDestination] = useState<PlaceField>({ text: '', place: null })
   const [depart, setDepart] = useState(() => toLocalInputValue(nextQuarterHour(new Date())))
@@ -79,6 +91,31 @@ export function TripForm({ onSubmit, busy, serverErrors = {} }: TripFormProps) {
   const [openedAt] = useState(() => Date.now())
   const earliest = toLocalInputValue(new Date(openedAt))
   const latest = toLocalInputValue(new Date(openedAt + MAX_DEPART_AHEAD_DAYS * DAY_MS))
+
+  // The map marks each place as it is picked, before anything is planned.
+  useEffect(
+    () => onPlaces?.(origin.place, destination.place),
+    [onPlaces, origin.place, destination.place],
+  )
+
+  // Once the form holds a whole trip, its routes can be looked for while the
+  // driver is still deciding on the rest.
+  useEffect(() => {
+    const loadLb = parseLoad(load)
+    const complete =
+      origin.place && destination.place && parseLocalInputValue(depart) && loadLb !== null
+    onDraft?.(
+      complete
+        ? {
+            origin: origin.place!,
+            destination: destination.place!,
+            depart_at: localDateTimeToIso(depart),
+            load_lb: loadLb,
+            interval_mi: interval,
+          }
+        : null,
+    )
+  }, [onDraft, origin.place, destination.place, depart, load, interval])
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -115,13 +152,13 @@ export function TripForm({ onSubmit, busy, serverErrors = {} }: TripFormProps) {
       problems.depart = `Departure cannot be more than ${MAX_DEPART_AHEAD_DAYS} days ahead`
     }
 
-    const loadLb = Number(load)
-    if (load.trim() === '' || !Number.isInteger(loadLb) || loadLb < 0 || loadLb > MAX_LOAD_LB) {
+    const loadLb = parseLoad(load)
+    if (loadLb === null) {
       problems.load = `Enter a whole number from 0 to ${MAX_LOAD_LB.toLocaleString('en-US')} lb`
     }
 
     setLocalErrors(problems)
-    if (Object.keys(problems).length > 0 || !from || !to) return
+    if (Object.keys(problems).length > 0 || !from || !to || loadLb === null) return
     onSubmit({
       origin: from,
       destination: to,

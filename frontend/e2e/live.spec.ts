@@ -23,8 +23,10 @@ test('@live a real trip is planned, drawn and animated on the hosted site', asyn
   await choosePlace(page, 'Destination', 'Denver')
   await page.getByRole('button', { name: 'Plan trip' }).click()
 
-  // Routes, checkpoints and a recommendation arrive together or not at all.
-  const cards = page.locator('.route-card')
+  // The wait names its step. Then routes, checkpoints and a recommendation
+  // arrive together or not at all.
+  await expect(page.getByRole('status')).toContainText(/Finding truck routes|Reading the forecast/)
+  const cards = page.locator('button.route-card')
   await expect(cards.first()).toBeVisible({ timeout: 60_000 })
   await expect(page.locator('.api-error')).toHaveCount(0)
   const routeCount = await cards.count()

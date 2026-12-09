@@ -20,6 +20,7 @@ test('the map loads a real MapLibre canvas without console errors', async ({ pag
   // Before any plan the layers exist and are empty.
   expect(state.layers).toEqual([
     'heatmap',
+    'routes-preview',
     'routes-hit',
     'routes-unselected-casing',
     'routes-unselected',

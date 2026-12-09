@@ -6,14 +6,15 @@ from scripts.dump_fixtures import OUT, build
 
 
 def test_committed_fixtures_match_the_services():
-    plan_payload, heatmap_payload = build()
+    routes_payload, plan_payload, heatmap_payload = build()
 
+    assert json.loads((OUT / "routes.json").read_text()) == routes_payload
     assert json.loads((OUT / "plan.json").read_text()) == plan_payload
     assert json.loads((OUT / "heatmap.json").read_text()) == heatmap_payload
 
 
 def test_plan_fixture_has_what_the_browser_tests_rely_on():
-    plan_payload, heatmap_payload = build()
+    routes_payload, plan_payload, heatmap_payload = build()
 
     routes = {route["id"]: route for route in plan_payload["routes"]}
     assert sorted(routes) == ["A", "B", "C"]
@@ -26,3 +27,6 @@ def test_plan_fixture_has_what_the_browser_tests_rely_on():
     second_hour = [row[1] for row in heatmap_payload["severity"]]
     assert first_hour != second_hour
     assert len(heatmap_payload["severity"]) == len(plan_payload["heatmap"]["points"])
+    # The routes shown during the wait are the routes of the plan.
+    assert [route["id"] for route in routes_payload["routes"]] == sorted(routes)
+    assert routes_payload["forecast_start"] == plan_payload["heatmap"]["start"]

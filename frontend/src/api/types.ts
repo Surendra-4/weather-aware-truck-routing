@@ -117,6 +117,26 @@ export interface TripPlan {
   warnings: string[]
 }
 
+/** A route as the routing service found it, before its weather is known. */
+export interface RoutePreview {
+  id: string
+  distance_mi: number
+  duration_s: number
+  /** [west, south, east, north] */
+  bbox: [number, number, number, number]
+  /** [longitude, latitude] pairs. */
+  coordinates: [number, number][]
+}
+
+/** The first line of a streamed plan: news of the wait, not a result. */
+export interface RoutesFound {
+  routes: RoutePreview[]
+  /** How many checkpoints the forecast is being read at. */
+  checkpoints: number
+  /** Hour 0 of the forecast, the same as the plan's `heatmap.start`. */
+  forecast_start: string
+}
+
 export interface HeatmapResponse {
   start: string
   hours: number

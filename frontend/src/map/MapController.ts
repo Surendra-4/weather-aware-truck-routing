@@ -6,7 +6,7 @@ import type {
   Popup,
   StyleSpecification,
 } from 'maplibre-gl'
-import type { HeatmapGrid, TripPlan } from '../api/types'
+import type { HeatmapGrid, Place, RoutePreview, TripPlan } from '../api/types'
 import {
   CHECKPOINTS_SOURCE,
   ETA_LABELS,
@@ -33,11 +33,14 @@ import {
 import { initialStyle, isE2E, rasterFallbackStyle } from './mapStyle'
 import {
   BADGE_KEEPOUTS,
+  PREVIEW_ROUTES,
   ROUTES_SOURCE,
   badgeCheckpoint,
   badgeKeepoutLayer,
   badgeKeepouts,
   placePin,
+  previewCollection,
+  previewLayer,
   routeBadge,
   routeCollection,
   routeLayerIds,
@@ -57,6 +60,10 @@ export interface MapDebugState {
   selectedFilter: unknown
   unselectedFilter: unknown
   routeFeatures: number
+  /** Routes drawn in ink while their weather is still being read. */
+  previewFeatures: number
+  /** Which of the form's places are pinned: "origin", "destination" or both. */
+  placePins: string[]
   checkpointFeatures: number
   /** Features of the selected route that are actually drawn in the viewport. */
   renderedSelectedFeatures: number
@@ -81,6 +88,8 @@ interface MapControllerOptions {
 
 const DEFAULT_CENTER: [number, number] = [-98.5, 39.8]
 const DEFAULT_ZOOM = 3.6
+/** How close the map goes to a single place picked in the form. */
+const PLACE_ZOOM = 5
 const MAX_HOUR = 48
 /** Cell size assumed until the first heatmap grid arrives. */
 const DEFAULT_CELL_SIZE_M = 24_000
@@ -139,6 +148,13 @@ export class MapController {
 
   private plan: TripPlan | null = null
   private selected: string | null = null
+  // What the map shows before there is a plan: the form's places, then the
+  // routes of the plan in the making.
+  private places: { origin: Place | null; destination: Place | null } = {
+    origin: null,
+    destination: null,
+  }
+  private preview: RoutePreview[] = []
 
   private heat: HeatCollection = heatmapCollection([])
   private severity: number[][] = []
@@ -193,6 +209,29 @@ export class MapController {
   /** Draw a plan's routes and checkpoints, select the recommended route and fit the camera. */
   showPlan(plan: TripPlan): void {
     this.replacePlan(plan)
+  }
+
+  /**
+   * Pin the places picked in the trip form and bring them into view. The pins
+   * show while there is no plan on the map; a plan has pins of its own.
+   */
+  showPlaces(origin: Place | null, destination: Place | null): void {
+    this.places = { origin, destination }
+    if (this.plan || !this.ready) return
+    this.drawMarkers()
+    if (!this.preview.length) this.fitToPlaces()
+  }
+
+  /**
+   * Draw the routes of a plan in the making, in ink, and fit the camera to
+   * them. The plan that follows covers the same ground, so the camera stays put.
+   */
+  showPreview(routes: RoutePreview[]): void {
+    if (this.plan) this.replacePlan(null, routes)
+    else {
+      this.preview = routes
+      if (this.ready) this.drawPreview(true)
+    }
   }
 
   /**
@@ -277,9 +316,9 @@ export class MapController {
     }
   }
 
-  /** Remove the plan and the heatmap from the map. */
+  /** Remove the plan, the preview and the heatmap from the map. The form's places stay pinned. */
   clear(): void {
-    this.replacePlan(null)
+    if (this.plan || this.preview.length) this.replacePlan(null)
   }
 
   /** Free the WebGL context and every listener. */
@@ -296,6 +335,7 @@ export class MapController {
   debugState(): MapDebugState {
     const ours = new Set<string>([
       HEAT_LAYER,
+      PREVIEW_ROUTES,
       ...routeLayerIds,
       ...checkpointLayerIds,
       ...ETA_LABELS.map((labels) => labels.id),
@@ -317,6 +357,10 @@ export class MapController {
       selectedFilter: this.ready ? this.map.getFilter('routes-selected') : null,
       unselectedFilter: this.ready ? this.map.getFilter('routes-unselected') : null,
       routeFeatures: this.sourceFeatureCount(ROUTES_SOURCE),
+      previewFeatures: this.sourceFeatureCount(PREVIEW_ROUTES),
+      placePins: this.plan
+        ? []
+        : (['origin', 'destination'] as const).filter((kind) => this.places[kind]),
       checkpointFeatures: this.sourceFeatureCount(CHECKPOINTS_SOURCE),
       renderedSelectedFeatures: this.ready
         ? this.map.queryRenderedFeatures({ layers: ['routes-selected'] }).length
@@ -347,9 +391,10 @@ export class MapController {
 
   // ---- internals ----
 
-  /** Swap the plan on the map for another one, or for none. */
-  private replacePlan(plan: TripPlan | null): void {
+  /** Swap the plan on the map for another one, or for none (with the routes of the next, if known). */
+  private replacePlan(plan: TripPlan | null, preview: RoutePreview[] = []): void {
     this.plan = plan
+    this.preview = preview
     this.selected =
       plan?.routes.find((route) => route.recommended)?.id ?? plan?.routes[0]?.id ?? null
     this.closePopup()
@@ -361,6 +406,9 @@ export class MapController {
     if (this.ready) {
       this.source(HEAT_SOURCE)?.setData(this.heat)
       this.drawPlan(plan !== null)
+      this.drawPreview(preview.length > 0)
+      // With nothing else to show, the camera goes back to the form's places.
+      if (!plan && !preview.length) this.fitToPlaces()
     }
   }
 
@@ -405,6 +453,8 @@ export class MapController {
     this.ready = true
     this.container.dataset.mapReady = 'true'
     this.drawPlan(true)
+    this.drawPreview(true)
+    if (!this.plan && !this.preview.length) this.fitToPlaces()
     if (this.severity.length) this.applyHour()
   }
 
@@ -433,10 +483,12 @@ export class MapController {
 
     map.addSource(HEAT_SOURCE, { type: 'geojson', data: this.heat })
     map.addSource(ROUTES_SOURCE, { type: 'geojson', data: routeCollection([]) })
+    map.addSource(PREVIEW_ROUTES, { type: 'geojson', data: previewCollection([]) })
     map.addSource(CHECKPOINTS_SOURCE, { type: 'geojson', data: checkpointCollection([]) })
     map.addSource(PLACES_SOURCE, { type: 'geojson', data: placeCollection(null) })
     map.addSource(BADGE_KEEPOUTS, { type: 'geojson', data: badgeKeepouts([], false) })
 
+    map.addLayer(previewLayer)
     for (const layer of routeLayers(this.selected)) map.addLayer(layer)
     for (const layer of checkpointLayers(this.selected)) map.addLayer(layer)
     if (font) {
@@ -444,7 +496,7 @@ export class MapController {
       map.addLayer(placeLabelLayer(this.selected, font))
       map.addLayer(badgeKeepoutLayer(font))
     }
-    map.addLayer(heatmapLayer(this.cellSizeM), firstSymbolLayer ?? routeLayerIds[0])
+    map.addLayer(heatmapLayer(this.cellSizeM), firstSymbolLayer ?? PREVIEW_ROUTES)
     map.setLayoutProperty(HEAT_LAYER, 'visibility', this.heatVisible ? 'visible' : 'none')
   }
 
@@ -457,7 +509,12 @@ export class MapController {
     this.source(BADGE_KEEPOUTS)?.setData(badgeKeepouts(routes, letterOnly))
     this.drawMarkers()
     this.applySelection()
-    if (fit && routes.length) this.fitToRoutes()
+    if (fit && routes.length) this.fitTo(routes.map((route) => route.bbox))
+  }
+
+  private drawPreview(fit: boolean): void {
+    this.source(PREVIEW_ROUTES)?.setData(previewCollection(this.preview))
+    if (fit && this.preview.length) this.fitTo(this.preview.map((route) => route.bbox))
   }
 
   private applySelection(): void {
@@ -487,12 +544,14 @@ export class MapController {
     this.badges.clear()
   }
 
-  /** Origin and destination pins, and one badge per route. */
+  /**
+   * Origin and destination pins, and one badge per route. Without a plan, the
+   * pins stand on the places picked in the form.
+   */
   private drawMarkers(): void {
     this.removeMarkers()
     const plan = this.plan
     const routes = plan?.routes ?? []
-    if (!plan || !routes.length) return
 
     const place = (
       element: HTMLElement,
@@ -505,6 +564,13 @@ export class MapController {
         .setLngLat([lon, lat])
         .addTo(this.map)
       this.markers.push(marker)
+    }
+    if (!plan || !routes.length) {
+      for (const kind of ['origin', 'destination'] as const) {
+        const at = this.places[kind]
+        if (at) place(placePin(kind, at.label), at.lon, at.lat, 'center')
+      }
+      return
     }
     // Pins sit where the first route actually starts and ends, which is on the road.
     const first = routes[0].checkpoints[0]
@@ -521,11 +587,29 @@ export class MapController {
     }
   }
 
-  private fitToRoutes(): void {
-    const routes = this.plan?.routes ?? []
+  /** Bring the form's places into view: both of them, or the one picked so far. */
+  private fitToPlaces(): void {
+    const { origin, destination } = this.places
+    if (origin && destination) {
+      const lons = [origin.lon, destination.lon]
+      const lats = [origin.lat, destination.lat]
+      this.fitTo([[Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)]])
+      return
+    }
+    const only = origin ?? destination
+    if (!only) return
+    this.map.resize()
+    this.map.easeTo({
+      center: [only.lon, only.lat],
+      zoom: PLACE_ZOOM,
+      duration: this.animationMs(700),
+    })
+  }
+
+  /** Fit the camera to boxes given as [west, south, east, north]. */
+  private fitTo(boxes: [number, number, number, number][]): void {
     const bounds = new this.lib.LngLatBounds()
-    for (const route of routes) {
-      const [west, south, east, north] = route.bbox
+    for (const [west, south, east, north] of boxes) {
       bounds.extend([west, south])
       bounds.extend([east, north])
     }
