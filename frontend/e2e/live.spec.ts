@@ -18,6 +18,8 @@ test('@live a real trip is planned, drawn and animated on the hosted site', asyn
   await page.goto('/')
   await expect(page).toHaveTitle('Weather-Aware Truck Routing')
   await expect(map).toHaveAttribute('data-map-ready', 'true', { timeout: 30_000 })
+  // The real base map brings the land's natural colours, and they are drawn.
+  await expect(map).toHaveAttribute('data-earth', 'true')
 
   await choosePlace(page, 'Origin', 'Chicago')
   await choosePlace(page, 'Destination', 'Denver')
