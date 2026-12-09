@@ -3,9 +3,10 @@ import { riskColors } from '../lib/risk'
 
 export { riskColors }
 
-// The page's ink and paper (src/index.css). Map paint cannot read CSS variables.
+// The page's neutrals (src/index.css). Map paint cannot read CSS variables.
 export const INK = '#111111'
 export const PAPER = '#ffffff'
+export const GROUND = '#f3f3f1'
 const INK_3 = '#6b6b6b'
 
 /** A "#rrggbb" colour at an opacity, as "rgba(r,g,b,a)". */

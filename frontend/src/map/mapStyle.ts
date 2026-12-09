@@ -1,4 +1,5 @@
 import type { StyleSpecification } from 'maplibre-gl'
+import { GROUND } from './colors'
 
 const OPEN_FREE_MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron'
 
@@ -9,7 +10,7 @@ export const isE2E = import.meta.env.VITE_E2E === '1'
 const blankStyle: StyleSpecification = {
   version: 8,
   sources: {},
-  layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f3f3f1' } }],
+  layers: [{ id: 'background', type: 'background', paint: { 'background-color': GROUND } }],
 }
 
 /** OpenStreetMap raster tiles, used when the vector style cannot be loaded. */

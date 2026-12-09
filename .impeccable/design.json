@@ -1,0 +1,432 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-09T12:00:00Z",
+  "title": "Design System: Weather-Aware Truck Routing",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#111111",
+          "#2b2b2b",
+          "#444444",
+          "#6b6b6b",
+          "#9a9a98",
+          "#d9d9d6",
+          "#f3f3f1",
+          "#ffffff"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Map Ink",
+        "canonical": "#111111",
+        "tonalRamp": [
+          "#111111",
+          "#2b2b2b",
+          "#444444",
+          "#6b6b6b",
+          "#9a9a98",
+          "#d9d9d6",
+          "#f3f3f1",
+          "#ffffff"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Second Ink",
+        "canonical": "#444444",
+        "tonalRamp": [
+          "#111111",
+          "#2b2b2b",
+          "#444444",
+          "#6b6b6b",
+          "#9a9a98",
+          "#d9d9d6",
+          "#f3f3f1",
+          "#ffffff"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Third Ink",
+        "canonical": "#6b6b6b",
+        "tonalRamp": [
+          "#111111",
+          "#2b2b2b",
+          "#444444",
+          "#6b6b6b",
+          "#9a9a98",
+          "#d9d9d6",
+          "#f3f3f1",
+          "#ffffff"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "#f3f3f1",
+        "tonalRamp": [
+          "#111111",
+          "#2b2b2b",
+          "#444444",
+          "#6b6b6b",
+          "#9a9a98",
+          "#d9d9d6",
+          "#f3f3f1",
+          "#ffffff"
+        ]
+      },
+      "rule-soft": {
+        "role": "neutral",
+        "displayName": "Soft Rule",
+        "canonical": "#d9d9d6",
+        "tonalRamp": [
+          "#111111",
+          "#2b2b2b",
+          "#444444",
+          "#6b6b6b",
+          "#9a9a98",
+          "#d9d9d6",
+          "#f3f3f1",
+          "#ffffff"
+        ]
+      },
+      "risk-low": {
+        "role": "data",
+        "displayName": "Low",
+        "canonical": "#2e9e5b",
+        "tonalRamp": [
+          "#0e2f1b",
+          "#174f2e",
+          "#227644",
+          "#2e9e5b",
+          "#6dbb8c",
+          "#a1d3b5",
+          "#cbe7d6",
+          "#eaf5ef"
+        ]
+      },
+      "risk-moderate": {
+        "role": "data",
+        "displayName": "Moderate",
+        "canonical": "#f2c230",
+        "tonalRamp": [
+          "#493a0e",
+          "#796118",
+          "#b69224",
+          "#f2c230",
+          "#f6d46e",
+          "#f9e4a2",
+          "#fcf0cb",
+          "#fef9ea"
+        ]
+      },
+      "risk-high": {
+        "role": "data",
+        "displayName": "High",
+        "canonical": "#f28c28",
+        "tonalRamp": [
+          "#492a0c",
+          "#794614",
+          "#b6691e",
+          "#f28c28",
+          "#f6ae68",
+          "#f9cb9e",
+          "#fce2c9",
+          "#fef4ea"
+        ]
+      },
+      "risk-severe": {
+        "role": "data",
+        "displayName": "Severe",
+        "canonical": "#d7352b",
+        "tonalRamp": [
+          "#41100d",
+          "#6c1a16",
+          "#a12820",
+          "#d7352b",
+          "#e3726b",
+          "#eda4a0",
+          "#f5ccca",
+          "#fbebea"
+        ]
+      },
+      "risk-no-travel": {
+        "role": "data",
+        "displayName": "No Travel",
+        "canonical": "#7b2d8e",
+        "tonalRamp": [
+          "#250e2b",
+          "#3e1647",
+          "#5c226a",
+          "#7b2d8e",
+          "#a36cb0",
+          "#c4a0cc",
+          "#decae3",
+          "#f2eaf4"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The recommended route's letter in its 56px inverse square. Expanded width (--expanded, 125%)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The recommendation headline. Semi-expanded width (--semi-expanded, 112%), balanced wrap."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "The product name over the opening 4px rule. Expanded width, uppercase."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Reading text at normal width."
+      },
+      "body-small": {
+        "displayName": "Body small",
+        "purpose": "Lede, reasons, status and error text."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Text inside fields; 16px so a phone does not zoom on focus."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Checkpoint table figures and interval cells. Condensed width (--condensed, 78%), tabular numerals."
+      },
+      "note": {
+        "displayName": "Note",
+        "purpose": "Route notes, level miles and popup rows. Condensed width."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field names and control headings. Condensed width, uppercase. The Recommended tag and the load-rule code use the size at weight 700."
+      }
+    },
+    "shadows": [
+      {
+        "name": "strip-outline",
+        "value": "0 0 0 1px #111111",
+        "purpose": "The 1px ink outline of a route strip. A line, not a shadow."
+      },
+      {
+        "name": "sticky-head-line",
+        "value": "inset 0 -1px 0 #111111",
+        "purpose": "The line under sticky table column heads, where a collapsed border would not travel."
+      },
+      {
+        "name": "pin-ring",
+        "value": "0 0 0 1.5px #111111",
+        "purpose": "The ink ring outside a place pin's 3px paper border."
+      },
+      {
+        "name": "caret-halo",
+        "value": "0 0 0 1px #ffffff",
+        "purpose": "A paper edge that keeps the strip caret visible over any level colour."
+      },
+      {
+        "name": "row-hover-bleed",
+        "value": "-10px 0 0 #f3f3f1, 10px 0 0 #f3f3f1",
+        "purpose": "Runs the hover tint of a route row 10px into each panel margin."
+      }
+    ],
+    "motion": [
+      {
+        "name": "strip-select",
+        "value": "height 160ms cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "purpose": "A route strip grows from 7px to 16px when its route is selected."
+      },
+      {
+        "name": "plan-sweep",
+        "value": "1.3s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate",
+        "purpose": "A 28%-wide ink bar travels along the 4px section rule while a plan loads."
+      },
+      {
+        "name": "map-ease",
+        "value": "500ms",
+        "purpose": "The map eases to an opened checkpoint."
+      },
+      {
+        "name": "map-fit",
+        "value": "700ms",
+        "purpose": "The map fits the plan's routes."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation: none; transition: none",
+        "purpose": "All of the above stop under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sheet",
+        "value": "1023px"
+      },
+      {
+        "name": "narrow-form",
+        "value": "480px"
+      },
+      {
+        "name": "coarse-pointer",
+        "value": "(pointer: coarse)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action on the screen: ink ground, paper type, square.",
+      "html": "<button class=\"ds-btn-primary\">Plan trip</button>",
+      "css": ".ds-btn-primary { font-family: 'Encode Sans', system-ui, sans-serif; background: var(--ink, #111111); color: var(--paper, #ffffff); border: 1.5px solid var(--ink, #111111); border-radius: 0; font-size: 1rem; font-weight: 700; height: 40px; padding: 0 16px; cursor: pointer; } .ds-btn-primary:hover { background: var(--ink-2, #444444); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 3px solid var(--ink, #111111); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Retry and play-forecast actions. Hover inverts it.",
+      "html": "<button class=\"ds-btn-secondary\">Play forecast</button>",
+      "css": ".ds-btn-secondary { font-family: 'Encode Sans', system-ui, sans-serif; background: var(--paper, #ffffff); color: var(--ink, #111111); border: 1.5px solid var(--ink, #111111); border-radius: 0; font-size: 0.875rem; font-weight: 700; padding: 7px 14px; cursor: pointer; } @media (pointer: coarse) { .ds-btn-secondary { min-height: 44px; } } .ds-btn-secondary:hover { background: var(--ink, #111111); color: var(--paper, #ffffff); } .ds-btn-secondary:focus-visible { outline: 3px solid var(--ink, #111111); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input-text",
+      "description": "A labelled field: condensed uppercase label over a square 1.5px ink box.",
+      "html": "<div class=\"ds-field\"><label class=\"ds-field-label\" for=\"ds-origin\">Origin</label><input class=\"ds-field-input\" id=\"ds-origin\" type=\"text\" placeholder=\"City or address\"></div>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 4px; width: 260px; } .ds-field-label { font-family: 'Encode Sans', system-ui, sans-serif; color: var(--ink-2, #444444); font-size: 0.75rem; font-stretch: var(--condensed, 78%); font-weight: 600; letter-spacing: 0.04em; line-height: 1rem; text-transform: uppercase; } .ds-field-input { font-family: 'Encode Sans', system-ui, sans-serif; background: var(--paper, #ffffff); color: var(--ink, #111111); border: 1.5px solid var(--ink, #111111); border-radius: 0; font-size: 1rem; font-weight: 500; height: 40px; padding: 0 10px; } .ds-field-input::placeholder { color: var(--ink-3, #6b6b6b); opacity: 1; } .ds-field-input:focus-visible { outline: 3px solid var(--ink, #111111); outline-offset: 2px; } .ds-field-input[aria-invalid='true'] { border-width: 3px; padding: 0 8.5px; }"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "segmented-option",
+      "description": "The sampling interval: three cells in one ink border, the selected cell inverted.",
+      "html": "<div class=\"ds-segmented\"><span class=\"ds-segmented-cell\">10 mi</span><span class=\"ds-segmented-cell ds-segmented-selected\">25 mi</span><span class=\"ds-segmented-cell\">50 mi</span></div>",
+      "css": ".ds-segmented { font-family: 'Encode Sans', system-ui, sans-serif; border: 1.5px solid var(--ink, #111111); display: grid; grid-template-columns: repeat(3, 1fr); height: 40px; width: 200px; } .ds-segmented-cell { border-left: 1.5px solid var(--ink, #111111); color: var(--ink, #111111); cursor: pointer; display: grid; font-size: 0.875rem; font-stretch: var(--condensed, 78%); place-items: center; } .ds-segmented-cell:first-child { border-left: 0; } .ds-segmented-selected { background: var(--ink, #111111); color: var(--paper, #ffffff); }"
+    },
+    {
+      "name": "Recommendation",
+      "kind": "card",
+      "refersTo": "recommendation-letter",
+      "description": "The answer: route letter in a 56px inverse square beside the semi-expanded headline, under a 4px rule.",
+      "html": "<section class=\"ds-rec\"><span class=\"ds-rec-letter\">A</span><div><h2 class=\"ds-rec-headline\">Route A is recommended.</h2><ul class=\"ds-rec-reasons\"><li>Fewest Severe miles</li></ul></div></section>",
+      "css": ".ds-rec { font-family: 'Encode Sans', system-ui, sans-serif; align-items: start; border-top: 4px solid var(--ink, #111111); color: var(--ink, #111111); display: grid; gap: 14px; grid-template-columns: auto 1fr; padding-top: 14px; width: 398px; } .ds-rec-letter { background: var(--ink, #111111); color: var(--paper, #ffffff); display: grid; font-size: 2rem; font-stretch: var(--expanded, 125%); font-weight: 700; height: 56px; line-height: 1; place-items: center; width: 56px; } .ds-rec-headline { font-size: 1.1875rem; font-stretch: var(--semi-expanded, 112%); font-weight: 700; line-height: 1.25; margin: 0; text-wrap: balance; } .ds-rec-reasons { color: var(--ink-2, #444444); font-size: 0.875rem; font-weight: 500; list-style: none; margin: 6px 0 0; padding: 0; }"
+    },
+    {
+      "name": "Route Strips",
+      "kind": "custom",
+      "refersTo": "route-letter",
+      "description": "The signature: routes as strips on one shared mile scale, risk in travel order, a ruler beneath with a figure under every tick. A route that is not selected is head plus a 7px strip; the selected one has a 16px strip, its arrival and average risk, and the miles at each level.",
+      "html": "<div class=\"ds-routes\"><div class=\"ds-route ds-route-selected\"><div class=\"ds-route-head\"><span class=\"ds-route-id\">A</span><span class=\"ds-route-facts\"><b>13 h 49 min</b> · 1,005.6 mi</span><span class=\"ds-route-tag\">Recommended</span></div><span class=\"ds-strip\" style=\"width:86.2%\"><i style=\"flex-grow:762;background:#2e9e5b\"></i><i style=\"flex-grow:25;background:#f2c230\"></i><i style=\"flex-grow:143;background:#d7352b\"></i><i style=\"flex-grow:75;background:#7b2d8e\"></i></span><span class=\"ds-route-note\">Arrives Wed, Dec 9, 12:19 PM CST · Avg risk 0.75 (0–4)</span><span class=\"ds-level-miles\"><span><i class=\"ds-route-swatch\" style=\"background:#2e9e5b\"></i>Low 762.5 mi</span><span><i class=\"ds-route-swatch\" style=\"background:#f2c230\"></i>Moderate 25 mi</span><span><i class=\"ds-route-swatch\" style=\"background:#d7352b\"></i>Severe 143.1 mi</span><span><i class=\"ds-route-swatch\" style=\"background:#7b2d8e\"></i>No Travel 75 mi</span></span></div><div class=\"ds-route\"><div class=\"ds-route-head\"><span class=\"ds-route-id\">B</span><span class=\"ds-route-facts\"><b>16 h 24 min</b> · 1,166.5 mi</span></div><span class=\"ds-strip\" style=\"width:100%\"><i style=\"flex-grow:730;background:#2e9e5b\"></i><i style=\"flex-grow:136;background:#d7352b\"></i><i style=\"flex-grow:300;background:#7b2d8e\"></i></span></div><div class=\"ds-ruler\"><span style=\"left:0\">0 mi</span><span style=\"left:21.4%\">250</span><span style=\"left:42.9%\">500</span><span style=\"left:64.3%\">750</span><span style=\"left:85.7%\">1,000</span></div></div>",
+      "css": ".ds-routes { font-family: 'Encode Sans', system-ui, sans-serif; border-top: 4px solid var(--ink, #111111); color: var(--ink, #111111); font-variant-numeric: tabular-nums; width: 398px; } .ds-route { border-top: 1px solid var(--ink, #111111); cursor: pointer; display: grid; gap: 7px; padding: 10px 0 11px; } .ds-route:first-child { border-top: 0; } .ds-route:hover { background: var(--ground, #f3f3f1); box-shadow: -10px 0 0 var(--ground, #f3f3f1), 10px 0 0 var(--ground, #f3f3f1); } .ds-route-head { align-items: center; display: flex; gap: 9px; } .ds-route-id { border: 1.5px solid var(--ink, #111111); display: grid; font-size: 0.8125rem; font-weight: 700; height: 22px; line-height: 1; place-items: center; width: 22px; } .ds-route-selected .ds-route-id { background: var(--ink, #111111); color: var(--paper, #ffffff); } .ds-route-facts { font-size: 0.9375rem; font-weight: 500; } .ds-route-facts b { font-weight: 600; } .ds-route-selected .ds-route-facts b { font-weight: 700; } .ds-route-tag { background: var(--ink, #111111); color: var(--paper, #ffffff); font-size: 0.75rem; font-stretch: var(--condensed, 78%); font-weight: 700; letter-spacing: 0.05em; margin-left: auto; padding: 2px 6px; text-transform: uppercase; } .ds-strip { box-shadow: 0 0 0 1px var(--ink, #111111); display: flex; height: 7px; transition: height 160ms cubic-bezier(0.2, 0.8, 0.2, 1); } .ds-strip i { min-width: 1px; } .ds-route-selected .ds-strip { height: 16px; } .ds-route-note, .ds-level-miles { font-size: 0.8125rem; font-stretch: var(--condensed, 78%); font-weight: 500; } .ds-route-note { color: var(--ink-2, #444444); } .ds-level-miles { display: flex; flex-wrap: wrap; gap: 2px 10px; } .ds-level-miles > span { align-items: center; display: inline-flex; white-space: nowrap; } .ds-route-swatch { border: 1px solid var(--ink, #111111); display: inline-block; height: 10px; margin-right: 5px; width: 10px; } .ds-ruler { border-top: 1.5px solid var(--ink, #111111); color: var(--ink-2, #444444); font-size: 0.75rem; font-stretch: var(--condensed, 78%); height: 22px; position: relative; } .ds-ruler span { line-height: 1; padding-top: 9px; position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; } .ds-ruler span::before { background: var(--ink, #111111); content: ''; height: 6px; left: 50%; position: absolute; top: 0; transform: translateX(-50%); width: 1.5px; } .ds-ruler span:first-child { transform: none; } .ds-ruler span:first-child::before { left: 0; transform: none; } @media (prefers-reduced-motion: reduce) { .ds-strip { transition: none; } }"
+    },
+    {
+      "name": "Level Key",
+      "kind": "chip",
+      "refersTo": "level-swatch",
+      "description": "The five risk levels as square, ink-outlined swatches, each with its name.",
+      "html": "<ul class=\"ds-key\"><li><i style=\"background:#2e9e5b\"></i>Low</li><li><i style=\"background:#f2c230\"></i>Moderate</li><li><i style=\"background:#f28c28\"></i>High</li><li><i style=\"background:#d7352b\"></i>Severe</li><li><i style=\"background:#7b2d8e\"></i>No Travel</li></ul>",
+      "css": ".ds-key { font-family: 'Encode Sans', system-ui, sans-serif; background: var(--paper, #ffffff); border: 1.5px solid var(--ink, #111111); color: var(--ink, #111111); display: flex; flex-wrap: wrap; font-size: 0.8125rem; font-weight: 500; gap: 4px 14px; list-style: none; margin: 0; max-width: 276px; padding: 10px 12px; } .ds-key li { align-items: center; display: flex; white-space: nowrap; } .ds-key i { border: 1px solid var(--ink, #111111); display: inline-block; height: 10px; margin-right: 5px; width: 10px; }"
+    },
+    {
+      "name": "Checkpoint Table",
+      "kind": "custom",
+      "refersTo": "table-row-hover",
+      "description": "Condensed tabular figures under a 4px rule; soft rules between rows; each level named beside its swatch.",
+      "html": "<div class=\"ds-table\"><h3 class=\"ds-table-title\">Weather checkpoints · Route A</h3><table><thead><tr><th>Mile</th><th>ETA</th><th>Wind / gust mph</th><th>Level</th></tr></thead><tbody><tr><td>700</td><td>Dec 9, 8:08 AM</td><td>20 / 29</td><td><i class=\"ds-table-swatch\" style=\"background:#f2c230\"></i>Moderate</td></tr><tr><td>775</td><td>Dec 9, 9:08 AM</td><td>17 / 39</td><td><i class=\"ds-table-swatch\" style=\"background:#d7352b\"></i>Severe</td></tr></tbody></table></div>",
+      "css": ".ds-table { font-family: 'Encode Sans', system-ui, sans-serif; color: var(--ink, #111111); font-variant-numeric: tabular-nums; width: 398px; } .ds-table-title { font-family: 'Encode Sans', system-ui, sans-serif; color: var(--ink-2, #444444); font-size: 0.75rem; font-stretch: var(--condensed, 78%); font-weight: 600; letter-spacing: 0.04em; line-height: 1rem; text-transform: uppercase; border-bottom: 4px solid var(--ink, #111111); color: var(--ink, #111111); margin: 0; padding-bottom: 6px; } .ds-table table { border-collapse: collapse; font-size: 0.875rem; font-stretch: var(--condensed, 78%); width: 100%; } .ds-table th { box-shadow: inset 0 -1px 0 var(--ink, #111111); color: var(--ink-2, #444444); font-size: 0.75rem; font-weight: 600; padding: 7px 8px 6px 0; text-align: left; } .ds-table td { border-top: 1px solid var(--rule-soft, #d9d9d6); font-weight: 500; padding: 7px 8px 7px 0; white-space: nowrap; } .ds-table tbody tr { cursor: pointer; } .ds-table tbody tr:hover { background: var(--ground, #f3f3f1); } .ds-table-swatch { border: 1px solid var(--ink, #111111); display: inline-block; height: 10px; margin-right: 5px; width: 10px; }"
+    },
+    {
+      "name": "Route Badge",
+      "kind": "chip",
+      "refersTo": "map-overlay",
+      "description": "The label on a route line on the map: a letter cell and a text cell divided by an ink line. Selected, the letter inverts.",
+      "html": "<button class=\"ds-badge ds-badge-selected\"><span class=\"ds-badge-letter\">A</span><span class=\"ds-badge-text\">13 h 49 min · 1,005.6 mi</span></button>",
+      "css": ".ds-badge { font-family: 'Encode Sans', system-ui, sans-serif; align-items: stretch; background: var(--paper, #ffffff); border: 1.5px solid var(--ink, #111111); border-radius: 0; color: var(--ink, #111111); cursor: pointer; display: inline-flex; font-size: 0.8125rem; font-weight: 500; padding: 0; white-space: nowrap; } .ds-badge-letter { align-items: center; border-right: 1.5px solid var(--ink, #111111); display: flex; font-weight: 700; justify-content: center; min-width: 22px; padding: 3px 6px; } .ds-badge-text { align-items: center; display: flex; padding: 3px 8px; } .ds-badge-selected { font-weight: 700; } .ds-badge-selected .ds-badge-letter { background: var(--ink, #111111); color: var(--paper, #ffffff); } .ds-badge:focus-visible { outline: 3px solid var(--ink, #111111); outline-offset: 2px; }"
+    },
+    {
+      "name": "Forecast Slider",
+      "kind": "custom",
+      "refersTo": "map-overlay",
+      "description": "A ruled 1.5px ink line, a 6px run up to the chosen hour and a square 14 by 24px paper thumb, in a paper panel with a 1.5px ink border.",
+      "html": "<div class=\"ds-forecast\"><div class=\"ds-forecast-head\"><span>Forecast</span><strong>+18 h · Wed, Dec 9, 4:00 PM</strong></div><input class=\"ds-forecast-range\" type=\"range\" min=\"0\" max=\"48\" value=\"18\" aria-label=\"Forecast hour\"><div class=\"ds-forecast-scale\"><span>Departure</span><span>+12 h</span><span>+24 h</span><span>+36 h</span><span>+48 h</span></div></div>",
+      "css": ".ds-forecast { font-family: 'Encode Sans', system-ui, sans-serif; background: var(--paper, #ffffff); border: 1.5px solid var(--ink, #111111); color: var(--ink, #111111); font-variant-numeric: tabular-nums; padding: 11px 14px 12px; width: 400px; } .ds-forecast-head { align-items: baseline; display: flex; gap: 12px; justify-content: space-between; margin-bottom: 6px; } .ds-forecast-head span { color: var(--ink-2, #444444); font-size: 0.75rem; font-stretch: var(--condensed, 78%); font-weight: 600; letter-spacing: 0.04em; line-height: 1rem; text-transform: uppercase; } .ds-forecast-head strong { font-size: 0.9375rem; font-weight: 700; } .ds-forecast-range { --thumb: 14px; appearance: none; background: transparent; cursor: pointer; display: block; height: 24px; margin: 0; width: 100%; } .ds-forecast-range::-webkit-slider-runnable-track { background: linear-gradient(var(--ink, #111111), var(--ink, #111111)) 0 50% / calc(var(--thumb) / 2 + (100% - var(--thumb)) * 0.375) 6px no-repeat, linear-gradient(var(--ink, #111111), var(--ink, #111111)) 0 50% / 100% 1.5px no-repeat; height: 24px; } .ds-forecast-range::-webkit-slider-thumb { appearance: none; background: var(--paper, #ffffff); border: 1.5px solid var(--ink, #111111); border-radius: 0; box-sizing: border-box; height: 24px; width: var(--thumb); } .ds-forecast-range::-moz-range-track { background: var(--ink, #111111); height: 1.5px; } .ds-forecast-range::-moz-range-progress { background: var(--ink, #111111); height: 6px; } .ds-forecast-range::-moz-range-thumb { background: var(--paper, #ffffff); border: 1.5px solid var(--ink, #111111); border-radius: 0; box-sizing: border-box; height: 24px; width: var(--thumb); } .ds-forecast-range:focus-visible { outline: 3px solid var(--ink, #111111); outline-offset: 3px; } .ds-forecast-scale { color: var(--ink-2, #444444); display: flex; font-size: 0.75rem; font-stretch: var(--condensed, 78%); justify-content: space-between; margin-top: 3px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Strip Map",
+    "overview": "A strip map straightens a road into a line and reads it from one end to the other; a road-atlas mileage chart sets every distance on one ruled grid. This system is built from those two printed objects. A route is a line, so it is drawn as one: each route becomes a strip on a shared mile scale, coloured in travel order by the weather risk the truck will meet there. Everything else on the screen is the paper that strip is printed on: white ground, black ink, ruled lines, one typeface.\n\nThe screen is dense and quiet. There is no accent colour, no blurred shadow and no rounded control. Hierarchy comes from line weight (4px, 1.5px, 1px), from the width of the type (condensed, normal, expanded) and from inversion (ink ground, white type). Hue is reserved for data: the only colours a driver sees in the interface are the five risk levels, and each one always stands beside its name.\n\nNothing moves unless the data changed. A strip grows when its route is selected, the section rule sweeps while a plan loads, and the forecast slider drives the heatmap. All of it stops under `prefers-reduced-motion`.",
+    "keyCharacteristics": [
+      "Routes drawn as strips on one shared mile scale, with a ruler beneath.",
+      "Paper, ink and a ground tint; no accent colour.",
+      "Five risk-level colours, used only as data, always named.",
+      "One typeface, Encode Sans, with width used as the role.",
+      "Square corners; depth from ruled lines, never from shadow.",
+      "Selection is inversion, never a colour."
+    ],
+    "rules": [
+      {
+        "name": "The Data-Only Hue Rule",
+        "body": "A hue on this screen means a risk level and nothing else. Buttons, links, focus, errors, hover and selection are drawn in ink or one of the named neutrals; no stylesheet carries a grey that is not a token. The base map's own cartographic colours are the one thing outside this rule; they belong to the map provider.",
+        "section": "colors"
+      },
+      {
+        "name": "The Named Level Rule",
+        "body": "A level colour never appears in the interface without its name beside it or in the key above it. Every swatch carries a 1px ink outline, as on a map key, so Moderate yellow holds on white.",
+        "section": "colors"
+      },
+      {
+        "name": "The Inversion Rule",
+        "body": "Selected, active and most-severe states swap ground and type: ink ground, paper type. This covers the selected interval, the active suggestion, the selected route letter, the Recommended tag, the No Travel recommendation and text selection.",
+        "section": "colors"
+      },
+      {
+        "name": "The Width-Is-Role Rule",
+        "body": "Width carries the role, and there are three named widths besides normal: condensed (`--condensed`, 78%) for labels and figures, semi-expanded (`--semi-expanded`, 112%) for the recommendation headline, expanded (`--expanded`, 125%) for the product name and the route letter. Reading text is 100%. A width is always one of these tokens, never a literal. Expanded type is never used for a label; condensed type is never used for a sentence.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Numerals are tabular everywhere (`font-variant-numeric: tabular-nums` on the root), so miles, times and wind figures line up in columns.",
+        "section": "typography"
+      },
+      {
+        "name": "The Ruled-Not-Raised Rule",
+        "body": "Layers are told apart by a line and a ground, never by a shadow with blur. If a shadow value has a blur radius, it is wrong.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Three Weights Rule",
+        "body": "4px opens a section, 1.5px bounds a control, 1px separates rows. A new line picks one of the three by what it does.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "**Do** draw anything that has a length along a route as a strip on the shared mile scale, in travel order, with the ruler beneath.",
+      "**Do** show selection, the active option and the most severe outcome by inversion: ink ground, paper type.",
+      "**Do** pick a line by its job: 4px to open a section, 1.5px to bound a control or overlay, 1px between rows.",
+      "**Do** set labels and figures condensed (78%), reading text at normal width, and only the product name, the route letter and the recommendation headline expanded, always through the three width tokens.",
+      "**Do** put the level's name next to every level colour, and outline every swatch in 1px ink.",
+      "**Do** take level colours from `frontend/src/lib/risk.ts` and apply them as data; derive anything built from them, such as the heat ramp, from that file.",
+      "**Do** give every control a thumb must hit at least 44px under a coarse pointer.",
+      "**Do** draw a control's mark (a close mark, an information mark) in ink strokes.",
+      "**Do** signal errors and focus with heavier ink (3px), never with a colour.",
+      "**Do** stop all motion under `prefers-reduced-motion`."
+    ],
+    "donts": [
+      "**Don't** add an accent colour, or use a level colour for a button, link, heading, border or decoration.",
+      "**Don't** round a control, tag, swatch or block. Circles are for map point symbols only.",
+      "**Don't** use a shadow with blur, or a visible gradient other than the heat ramp (the heatmap and its key).",
+      "**Don't** add a second typeface to the page, or use the expanded width for labels. Text drawn inside the map uses the base map's font and is the one exception.",
+      "**Don't** write a grey or a width as a literal; use a named neutral and a width token.",
+      "**Don't** summarise a route as a by-level bar that hides where the risk falls; order on the strip is travel order.",
+      "**Don't** animate anything that is not a change in the data."
+    ]
+  }
+}
