@@ -67,6 +67,8 @@ export function TripForm({ onSubmit, busy, serverErrors = {} }: TripFormProps) {
   const [origin, setOrigin] = useState<PlaceField>({ text: '', place: null })
   const [destination, setDestination] = useState<PlaceField>({ text: '', place: null })
   const [depart, setDepart] = useState(() => toLocalInputValue(nextQuarterHour(new Date())))
+  // Until the driver changes the departure it is "the next quarter hour", and stays that.
+  const [departEdited, setDepartEdited] = useState(false)
   const [load, setLoad] = useState(String(DEFAULT_LOAD_LB))
   const [interval, setIntervalMiles] = useState(DEFAULT_INTERVAL_MI)
   const [localErrors, setLocalErrors] = useState<FieldErrors>({})
@@ -97,8 +99,16 @@ export function TripForm({ onSubmit, busy, serverErrors = {} }: TripFormProps) {
         : 'Enter a destination'
     }
 
-    const departure = parseLocalInputValue(depart)
+    // A default that has gone stale while the form was being filled is brought
+    // up to date, rather than refused or planned "from now" with a notice.
     const now = Date.now()
+    let departValue = depart
+    const untouched = parseLocalInputValue(depart)
+    if (!departEdited && (!untouched || untouched.getTime() < now + 60_000)) {
+      departValue = toLocalInputValue(nextQuarterHour(new Date(now + 60_000)))
+      setDepart(departValue)
+    }
+    const departure = parseLocalInputValue(departValue)
     if (!departure) problems.depart = 'Choose a departure date and time'
     else if (departure.getTime() < now - 60_000) problems.depart = 'Departure must be now or later'
     else if (departure.getTime() > now + MAX_DEPART_AHEAD_DAYS * DAY_MS) {
@@ -115,7 +125,7 @@ export function TripForm({ onSubmit, busy, serverErrors = {} }: TripFormProps) {
     onSubmit({
       origin: from,
       destination: to,
-      depart_at: localDateTimeToIso(depart),
+      depart_at: localDateTimeToIso(departValue),
       load_lb: loadLb,
       interval_mi: interval,
     })
@@ -153,7 +163,10 @@ export function TripForm({ onSubmit, busy, serverErrors = {} }: TripFormProps) {
             max={latest}
             aria-invalid={errors.depart ? true : undefined}
             aria-describedby={errors.depart ? 'depart-error' : undefined}
-            onChange={(event) => setDepart(event.target.value)}
+            onChange={(event) => {
+              setDepart(event.target.value)
+              setDepartEdited(true)
+            }}
           />
           {errors.depart && (
             <p id="depart-error" className="field-error">

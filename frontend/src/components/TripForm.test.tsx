@@ -127,6 +127,40 @@ it('blocks an empty form, a load over the limit and a past departure', async () 
   expect(onSubmit).not.toHaveBeenCalled()
 })
 
+it('brings a default departure that has passed up to date instead of refusing it', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 11, 8, 13, 50))
+  const onSubmit = vi.fn()
+  render(<TripForm onSubmit={onSubmit} busy={false} />)
+  expect(screen.getByLabelText('Departure')).toHaveValue('2026-12-08T14:00')
+
+  // The driver takes twelve minutes over the form: the default is now in the past.
+  vi.setSystemTime(new Date(2026, 11, 8, 14, 2))
+  fireEvent.change(origin(), { target: { value: 'chicago' } })
+  fireEvent.change(destination(), { target: { value: 'denver' } })
+  submit()
+
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+  expect(onSubmit.mock.calls[0][0].depart_at).toMatch(/^2026-12-08T14:15:00/)
+  expect(screen.getByLabelText('Departure')).toHaveValue('2026-12-08T14:15')
+})
+
+it('keeps a departure the driver chose, even once it has passed', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 11, 8, 13, 50))
+  const onSubmit = vi.fn()
+  render(<TripForm onSubmit={onSubmit} busy={false} />)
+
+  fireEvent.change(screen.getByLabelText('Departure'), { target: { value: '2026-12-08T13:55' } })
+  vi.setSystemTime(new Date(2026, 11, 8, 14, 2))
+  fireEvent.change(origin(), { target: { value: 'chicago' } })
+  fireEvent.change(destination(), { target: { value: 'denver' } })
+  submit()
+
+  expect(await screen.findByText('Departure must be now or later')).toBeInTheDocument()
+  expect(onSubmit).not.toHaveBeenCalled()
+})
+
 it('shows the server field messages beside their fields', () => {
   render(
     <TripForm
