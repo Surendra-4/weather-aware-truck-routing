@@ -21,6 +21,7 @@ import {
   placeCollection,
   placeLabelLayer,
 } from './checkpointLayers'
+import { EARTH_LAYER, EARTH_SOURCE, EARTH_WATER, earthLayer, veiledFills } from './earthLayer'
 import { interpolateFrame } from './heatmapFrames'
 import {
   HEAT_LAYER,
@@ -481,6 +482,7 @@ export class MapController {
     const style = map.getStyle()
     const firstSymbolLayer = style.layers.find((layer) => layer.type === 'symbol')?.id
     const font = basemapFont(style)
+    this.showEarth(style)
 
     map.addSource(HEAT_SOURCE, { type: 'geojson', data: this.heat })
     map.addSource(ROUTES_SOURCE, { type: 'geojson', data: routeCollection([]) })
@@ -499,6 +501,22 @@ export class MapController {
     }
     map.addLayer(heatmapLayer(this.cellSizeM), firstSymbolLayer ?? previewLayerIds[0])
     map.setLayoutProperty(HEAT_LAYER, 'visibility', this.heatVisible ? 'visible' : 'none')
+  }
+
+  /**
+   * Draw the land in its natural colours under the base map, softly. Only the
+   * vector base map brings that picture; the fallback and the test style do not.
+   */
+  private showEarth(style: StyleSpecification): void {
+    const map = this.map
+    if (!map.getSource(EARTH_SOURCE) || map.getLayer(EARTH_LAYER)) return
+    const aboveBackground = style.layers.find((layer) => layer.type !== 'background')?.id
+    map.addLayer(earthLayer, aboveBackground)
+    if (map.getLayer('water')) map.setPaintProperty('water', 'fill-color', EARTH_WATER)
+    for (const [layer, kept] of Object.entries(veiledFills)) {
+      if (map.getLayer(layer)) map.setPaintProperty(layer, 'fill-opacity', kept)
+    }
+    this.container.dataset.earth = 'true'
   }
 
   private drawPlan(fit: boolean): void {

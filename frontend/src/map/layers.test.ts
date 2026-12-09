@@ -9,6 +9,7 @@ import {
   placeCollection,
   setByText,
 } from './checkpointLayers'
+import { EARTH_SOURCE, EARTH_WATER, earthLayer, veiledFills } from './earthLayer'
 import {
   badgeCheckpoint,
   badgeKeepouts,
@@ -28,6 +29,33 @@ const severe = routeB.checkpoints.find((checkpoint) => checkpoint.risk.level ===
 function checkpointWith(risk: Partial<Checkpoint['risk']>): Checkpoint {
   return { ...severe, risk: { ...severe.risk, ...risk } }
 }
+
+describe('the land under the map', () => {
+  it("is the base map's own picture of the earth, drawn as an image", () => {
+    expect(earthLayer).toMatchObject({ type: 'raster', source: EARTH_SOURCE })
+    expect(EARTH_SOURCE).toBe('ne2_shaded')
+  })
+
+  it('shows strongly across a whole trip and fades as the map closes in on a town', () => {
+    const opacity = earthLayer.paint![
+      'raster-opacity' as keyof typeof earthLayer.paint
+    ] as unknown[]
+    // ['interpolate', ['linear'], ['zoom'], zoom, value, zoom, value]
+    const [nearZoom, near, farZoom, far] = opacity.slice(3) as number[]
+
+    expect(nearZoom).toBeLessThan(farZoom)
+    expect(near).toBeGreaterThan(far)
+    expect(near).toBeLessThanOrEqual(1)
+    // Still there in a town, where the picture has no detail left: a wash, not a blank.
+    expect(far).toBeGreaterThan(0.2)
+  })
+
+  it("lets the land through the base map's grey fills, and paints water blue", () => {
+    expect(Object.keys(veiledFills)).toEqual(['park', 'landuse_residential', 'landcover_wood'])
+    expect(Object.values(veiledFills).every((kept) => kept > 0 && kept < 0.5)).toBe(true)
+    expect(EARTH_WATER).toMatch(/^#[0-9a-f]{6}$/)
+  })
+})
 
 describe('routes found, before their weather is known', () => {
   const found = routes as unknown as RoutesFound
