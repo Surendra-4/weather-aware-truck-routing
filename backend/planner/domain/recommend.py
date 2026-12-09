@@ -39,7 +39,9 @@ def pick_best(
     for key, label, getter in criteria:
         values = [getter(r) for r in current]
         best = min(values)
-        if key == "no_travel_miles" and best == 0:
+        # Leave the No Travel line out only when no route has any. A route with
+        # No Travel miles must never stay in the running beside one without.
+        if key == "no_travel_miles" and max(values) == 0:
             continue
         reasons.append(
             f"{label}: " + ", ".join(f"{r.id} {_fmt_miles(getter(r) / 10)}" for r in display_routes)
