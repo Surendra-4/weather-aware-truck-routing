@@ -6,7 +6,10 @@ export function Attribution() {
       <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
         Open-Meteo.com
       </a>{' '}
-      · Place search by Photon
+      · Place search by Photon · City names from{' '}
+      <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">
+        GeoNames
+      </a>
     </p>
   )
 }

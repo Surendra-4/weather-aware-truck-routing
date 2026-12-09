@@ -2,11 +2,18 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { fetchSuggestions } from '../api/client'
 import type { Place } from '../api/types'
+import { forgetAnswers } from '../hooks/useLocationSuggest'
+import { fold, loadCities } from '../lib/cities'
 import { TripForm } from './TripForm'
 
 vi.mock('../api/client', async (original) => ({
   ...(await original<typeof import('../api/client')>()),
   fetchSuggestions: vi.fn(),
+}))
+// The form is tested with the server's places. The city list has its own tests.
+vi.mock('../lib/cities', async (original) => ({
+  ...(await original<typeof import('../lib/cities')>()),
+  loadCities: vi.fn(),
 }))
 
 const chicago: Place = { label: 'Chicago, Illinois, United States', lat: 41.87556, lon: -87.62442 }
@@ -29,6 +36,8 @@ const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Plan tr
 beforeEach(() => {
   suggest.mockReset()
   answerByName()
+  forgetAnswers()
+  vi.mocked(loadCities).mockResolvedValue({ search: () => [] })
 })
 afterEach(() => vi.useRealTimers())
 
@@ -229,4 +238,66 @@ it('reports a whole trip once both places are picked, and none while a field is 
 
   fireEvent.change(screen.getByLabelText('Load weight (lb)'), { target: { value: '90000' } })
   expect(onDraft).toHaveBeenLastCalledWith(null)
+})
+
+// ---- cities from the list the page holds ----
+
+/** A city list of two, found from the start of their names. */
+function withCityList() {
+  vi.mocked(loadCities).mockResolvedValue({
+    search: (text) => [chicago, denver].filter((city) => fold(city.label).startsWith(fold(text))),
+  })
+}
+
+it('offers cities from the second letter, at once, with the name set apart from where it is', async () => {
+  withCityList()
+  render(<TripForm onSubmit={vi.fn()} busy={false} />)
+  await act(async () => undefined)
+
+  fireEvent.change(origin(), { target: { value: 'ch' } })
+
+  const option = screen.getByRole('option', { name: chicago.label })
+  expect(option.querySelector('b')).toHaveTextContent('Chicago')
+  expect(option.querySelector('span')).toHaveTextContent(', Illinois, United States')
+  expect(suggest).not.toHaveBeenCalled()
+})
+
+it('shows no list for two letters that begin no city', async () => {
+  withCityList()
+  render(<TripForm onSubmit={vi.fn()} busy={false} />)
+  await act(async () => undefined)
+
+  fireEvent.change(origin(), { target: { value: 'zz' } })
+
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+})
+
+it('keeps the cities on screen, with a note under them, while the server looks for more', async () => {
+  withCityList()
+  suggest.mockReturnValue(new Promise(() => undefined))
+  render(<TripForm onSubmit={vi.fn()} busy={false} />)
+  await act(async () => undefined)
+
+  fireEvent.change(origin(), { target: { value: 'chicago' } })
+
+  const rows = screen.getByRole('listbox').children
+  expect(rows).toHaveLength(2)
+  expect(rows[0]).toHaveTextContent(chicago.label)
+  expect(rows[1]).toHaveTextContent('Searching…')
+})
+
+it('plans with the largest city that fits typed text, without asking the server', async () => {
+  withCityList()
+  const onSubmit = vi.fn()
+  render(<TripForm onSubmit={onSubmit} busy={false} />)
+  await act(async () => undefined)
+
+  fireEvent.change(origin(), { target: { value: 'chic' } })
+  fireEvent.change(destination(), { target: { value: 'den' } })
+  submit()
+
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+  expect(onSubmit.mock.calls[0][0]).toMatchObject({ origin: chicago, destination: denver })
+  expect(origin()).toHaveValue(chicago.label)
+  expect(suggest).not.toHaveBeenCalled()
 })

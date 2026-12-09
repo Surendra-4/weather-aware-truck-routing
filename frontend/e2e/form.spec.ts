@@ -56,13 +56,16 @@ test('the list shows that it is searching instead of an answer for earlier text'
   })
   const origin = placeInput(page, 'Origin')
 
-  await origin.pressSequentially('chic')
-  await expect(page.getByRole('option')).toHaveText('Answer for chic')
-  await origin.pressSequentially('ago')
+  // An address: no city begins like this, so the server is asked.
+  await origin.pressSequentially('123 ma')
+  await expect(page.getByRole('option')).toHaveText('Answer for 123 ma')
+  await origin.pressSequentially('in')
 
-  // While the answer for "chicago" is on its way, the old answer is not offered.
+  // While the answer for "123 main" is on its way, the old answer, which does
+  // not hold that text, is not offered.
   await expect(page.getByRole('listbox')).toContainText('Searching…')
-  await expect(page.getByRole('option')).toHaveText('Answer for chicago')
+  await expect(page.getByRole('option')).toHaveCount(0)
+  await expect(page.getByRole('option')).toHaveText('Answer for 123 main')
 })
 
 test('text typed but not picked is resolved to its first suggestion on submit', async ({
@@ -136,4 +139,60 @@ test('the request carries the chosen places, a time with a UTC offset, the load 
     interval_mi: 10,
   })
   expect(String(sent!.depart_at)).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00[+-]\d{2}:\d{2}$/)
+})
+
+test('cities appear with each keystroke, largest first, and the server is not asked', async ({
+  page,
+}) => {
+  await openApp(page)
+  let searches = 0
+  page.on('request', (request) => {
+    if (request.url().includes('/api/geocode/suggest')) searches += 1
+  })
+  const origin = placeInput(page, 'Origin')
+
+  // Two letters are enough for a city.
+  await origin.pressSequentially('ch')
+  await expect(page.getByRole('option').first()).toHaveText('Chicago, Illinois, United States')
+  await origin.pressSequentially('ic')
+  await expect(page.getByRole('option')).toHaveCount(6)
+  const first = page.getByRole('option').first()
+  await expect(first).toHaveText('Chicago, Illinois, United States')
+  // The name is set apart from where the place is.
+  await expect(first.locator('b')).toHaveText('Chicago')
+
+  await first.click()
+  await expect(origin).toHaveValue('Chicago, Illinois, United States')
+  await expect(page.locator('.place-pin-origin')).toBeVisible()
+  // The list of six was full of cities the whole time, so nothing was searched for.
+  await page.waitForTimeout(600)
+  expect(searches).toBe(0)
+})
+
+test('a state typed after a name tells two cities apart, and accents need not be typed', async ({
+  page,
+}) => {
+  await openApp(page)
+  const origin = placeInput(page, 'Origin')
+
+  await origin.fill('springfield mo')
+  await expect(page.getByRole('option').first()).toHaveText('Springfield, Missouri, United States')
+  await origin.fill('montreal')
+  await expect(page.getByRole('option').first()).toHaveText('Montréal, Quebec, Canada')
+})
+
+test('typed city names are planned with, without a search, when nothing was picked', async ({
+  page,
+}) => {
+  await openApp(page)
+  const planned = page.waitForRequest('**/api/plan')
+
+  await placeInput(page, 'Origin').fill('chicago')
+  await placeInput(page, 'Destination').fill('denver')
+  await page.getByRole('button', { name: 'Plan trip' }).click()
+
+  const body = (await planned).postDataJSON()
+  expect(body.origin.label).toBe('Chicago, Illinois, United States')
+  expect(body.destination.label).toBe('Denver, Colorado, United States')
+  expect(body.origin.lat).toBeCloseTo(41.85, 1)
 })

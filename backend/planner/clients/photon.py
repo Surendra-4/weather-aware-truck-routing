@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import unicodedata
+
 import requests
 
 from planner.domain.constants import SUGGEST_COUNTRIES, SUGGEST_LIMIT
@@ -13,6 +15,11 @@ TIMEOUT_S = 3
 HEADERS = {"User-Agent": "truck-routing-demo/1.0"}
 # West, south, east, north: North America.
 BBOX = "-168,14,-52,72"
+# Photon is asked for more than is shown, because some of what it finds is dropped.
+ASK_FOR = 12
+# Photon's kinds of result that are not somewhere a truck is routed to: a county
+# or a state is a point in the middle of an area, and "other" is rivers and bays.
+NOT_DESTINATIONS = {"county", "state", "country", "other"}
 
 
 def _label(properties: dict) -> str:
@@ -26,9 +33,19 @@ def _label(properties: dict) -> str:
     )
 
 
+def _folded(text: str) -> str:
+    """Return text as it is compared: lower case, without accents."""
+    decomposed = unicodedata.normalize("NFD", text.casefold())
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
 def suggest(query: str) -> list[Place]:
-    """Return up to six distinct suggestions in North America for a query."""
-    params = {"q": query, "limit": SUGGEST_LIMIT, "lang": "en", "bbox": BBOX}
+    """Return up to six distinct suggestions in North America for a query.
+
+    Places whose label begins with the query come first, each group in Photon's
+    own order: Photon matches loosely, and what was typed is the best clue.
+    """
+    params = {"q": query, "limit": ASK_FOR, "lang": "en", "bbox": BBOX}
     try:
         response = requests.get(URL, params=params, headers=HEADERS, timeout=TIMEOUT_S)
         if response.status_code == 400:
@@ -48,6 +65,8 @@ def suggest(query: str) -> list[Place]:
         country = str(properties.get("countrycode") or "").upper()
         if country and country not in SUGGEST_COUNTRIES:
             continue
+        if properties.get("type") in NOT_DESTINATIONS:
+            continue
         label = _label(properties)
         coordinates = (feature.get("geometry") or {}).get("coordinates") or []
         if not label or label in seen or len(coordinates) != 2:
@@ -55,4 +74,7 @@ def suggest(query: str) -> list[Place]:
         seen.add(label)
         # GeoJSON order is [longitude, latitude].
         places.append(Place(label, float(coordinates[1]), float(coordinates[0])))
+    typed = _folded(query)
+    # A stable sort: within each group Photon's order is kept.
+    places.sort(key=lambda place: not _folded(place.label).startswith(typed))
     return places[:SUGGEST_LIMIT]

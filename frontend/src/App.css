@@ -281,9 +281,22 @@
   cursor: pointer;
 }
 
+.suggestions li b {
+  font-weight: 600;
+}
+
+/* Where the place is: quieter than its name, which is what the eye looks for. */
+.suggestions li span {
+  color: var(--ink-2);
+}
+
 .suggestions li.active {
   background: var(--ink);
   color: var(--paper);
+}
+
+.suggestions li.active span {
+  color: var(--rule-soft);
 }
 
 .suggestions-note {

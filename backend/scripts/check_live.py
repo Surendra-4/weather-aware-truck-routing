@@ -4,10 +4,11 @@
     python backend/scripts/check_live.py http://127.0.0.1:8000
     python backend/scripts/check_live.py https://<app-domain>
 
-It does what the page does for Chicago to Denver at 25 miles: asks for the
-routes ahead of the plan, asks for the plan as a stream and then for its
+It searches for an address twice, to see the second answer come from a cache.
+Then it does what the page does for Chicago to Denver at 25 miles: asks for
+the routes ahead of the plan, asks for the plan as a stream and then for its
 heatmap. Then it plans New York to Los Angeles at 10 miles as one JSON
-document. That is four requests, on purpose: the hosting provider treats a
+document. That is six requests, on purpose: the hosting provider treats a
 burst of requests from one address as an attack. It needs no key, because the
 server holds them. It exits non-zero if a check fails.
 """
@@ -86,6 +87,25 @@ def plan_body(origin: str, destination: str, interval: int, load_lb: int) -> dic
         "load_lb": load_lb,
         "interval_mi": interval,
     }
+
+
+def check_suggest(base: str) -> None:
+    """Search for an address, which the page cannot answer from its own city list, twice."""
+    for attempt in ("first", "again"):
+        started = time.monotonic()
+        response = requests.get(
+            f"{base}/api/geocode/suggest", params={"q": "1600 pennsylvania ave"}, timeout=TIMEOUT_S
+        )
+        seconds = time.monotonic() - started
+        require(response.status_code == 200, f"/api/geocode/suggest: HTTP {response.status_code}")
+        places = response.json()["results"]
+        require(bool(places), "the address search found nothing")
+        require(all(-90 <= place["lat"] <= 90 for place in places), "a place has no position")
+        print(
+            f"address search, {attempt}: {seconds:.2f} s, {len(places)} places,"
+            f" cache {response.headers.get('x-vercel-cache', 'not a hosted answer')},"
+            f" Cache-Control {response.headers.get('Cache-Control', 'not sent')!r}"
+        )
 
 
 def check_prepare(base: str, body: dict) -> None:
@@ -261,6 +281,7 @@ def main() -> int:
         return 2
     base = sys.argv[1].rstrip("/")
     try:
+        check_suggest(base)
         medium_trip = plan_body("Chicago", "Denver", interval=25, load_lb=42_000)
         check_prepare(base, medium_trip)
         medium = check_plan(base, medium_trip, streamed=True)

@@ -66,3 +66,8 @@ SUGGEST_COUNTRIES = ("US", "CA", "MX")
 WEATHER_CACHE_TTL_S = 1_800
 ROUTE_CACHE_TTL_S = 600
 SUGGEST_CACHE_TTL_S = 600
+# A text finds the same places all day. This is how long the hosting provider's
+# cache in front of the server may answer a place search for it, and how long a
+# browser may.
+SUGGEST_SHARED_TTL_S = 86_400
+SUGGEST_BROWSER_TTL_S = 3_600
