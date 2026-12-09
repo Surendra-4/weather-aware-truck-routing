@@ -51,3 +51,14 @@ export function formatSliderLabel(startIso: string, hour: number): string {
   })
   return `+${hour} h · ${when}`
 }
+
+/** The browser's time-zone abbreviation at a given time, such as "CST". */
+export function timeZoneName(iso: string): string {
+  const parts = new Intl.DateTimeFormat([], { timeZoneName: 'short' }).formatToParts(new Date(iso))
+  return parts.find((part) => part.type === 'timeZoneName')?.value ?? ''
+}
+
+/** Miles with at most one decimal and no unit, for places where the unit is already shown. */
+export function formatMileNumber(miles: number): string {
+  return miles.toLocaleString('en-US', { maximumFractionDigits: 1 })
+}

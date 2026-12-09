@@ -5,10 +5,9 @@ import { expect, test, type Page } from '@playwright/test'
 // It reads only the page itself, because the live build has no test hook.
 
 async function choosePlace(page: Page, label: string, text: string): Promise<void> {
-  const input = page.getByLabel(label)
-  await input.click()
+  const input = page.getByRole('combobox', { name: label })
   await input.pressSequentially(text, { delay: 40 })
-  await page.locator('.suggestions [role=option]').first().click()
+  await page.getByRole('option').first().click()
   await expect(input).not.toHaveValue(text)
 }
 
@@ -22,7 +21,7 @@ test('@live a real trip is planned, drawn and animated on the hosted site', asyn
 
   await choosePlace(page, 'Origin', 'Chicago')
   await choosePlace(page, 'Destination', 'Denver')
-  await page.getByRole('button', { name: 'Plan my route' }).click()
+  await page.getByRole('button', { name: 'Plan trip' }).click()
 
   // Routes, checkpoints and a recommendation arrive together or not at all.
   const cards = page.locator('.route-card')

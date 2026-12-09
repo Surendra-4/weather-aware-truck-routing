@@ -1,9 +1,9 @@
 import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react()],
+  // The dev server sends /api to Django, as the Vercel rewrite does in production.
   server: { host: '127.0.0.1', proxy: { '/api': 'http://127.0.0.1:8000' } },
   test: {
     environment: 'jsdom',

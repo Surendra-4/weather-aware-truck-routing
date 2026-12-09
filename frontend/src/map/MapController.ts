@@ -130,6 +130,8 @@ export class MapController {
   private applyTimes: number[] = []
   private applyCount = 0
 
+  private insets = { top: 0, bottom: 0 }
+
   private popup: Popup | null = null
   private popupRoute: string | null = null
   private markers: Marker[] = []
@@ -182,6 +184,14 @@ export class MapController {
       this.source(HEAT_SOURCE)?.setData(this.heat)
       this.drawPlan(true)
     }
+  }
+
+  /**
+   * Say how many pixels at the top and bottom of the map are covered by
+   * controls that float over it. The camera keeps the routes out of them.
+   */
+  setInsets(insets: { top?: number; bottom?: number }): void {
+    this.insets = { top: insets.top ?? 0, bottom: insets.bottom ?? 0 }
   }
 
   /** Highlight one route. Only layer filters change; no geometry is sent again. */
@@ -374,11 +384,24 @@ export class MapController {
 
   /** A style finished loading (the first one, or the fallback): add our layers and redraw. */
   private handleStyleLoad(): void {
+    this.foldAttributionOnSmallMap()
     this.installLayers()
     this.ready = true
     this.container.dataset.mapReady = 'true'
     this.drawPlan(true)
     if (this.severity.length) this.applyHour()
+  }
+
+  /**
+   * On a small map the basemap credit starts folded behind its "i" button, as
+   * MapLibre folds it after the first touch anyway, so it does not sit under
+   * the forecast slider. It stays one tap away.
+   */
+  private foldAttributionOnSmallMap(): void {
+    if (this.container.clientWidth >= 640) return
+    const credit = this.container.querySelector('.maplibregl-ctrl-attrib')
+    credit?.classList.remove('maplibregl-compact-show')
+    credit?.removeAttribute('open')
   }
 
   /**
@@ -478,9 +501,17 @@ export class MapController {
       bounds.extend([west, south])
       bounds.extend([east, north])
     }
-    const smallerSide = Math.min(this.container.clientWidth, this.container.clientHeight)
+    const { clientWidth, clientHeight } = this.container
     // Less padding on a small map, so the routes are not squeezed into its middle.
-    const padding = Math.max(16, Math.min(64, Math.floor(smallerSide / 10)))
+    const edge = Math.max(16, Math.min(64, Math.floor(Math.min(clientWidth, clientHeight) / 10)))
+    // Covered strips are only kept clear when the map is tall enough to spare them.
+    const roomy = clientHeight - this.insets.top - this.insets.bottom > 3 * edge
+    const padding = {
+      top: edge + (roomy ? this.insets.top : 0),
+      bottom: edge + (roomy ? this.insets.bottom : 0),
+      left: edge,
+      right: edge,
+    }
     this.map.fitBounds(bounds, { padding, maxZoom: 12, duration: this.animationMs(700) })
   }
 

@@ -41,7 +41,9 @@ test('a plan draws every segment and checkpoint, with the recommended route sele
   expect(state.center[1]).toBeLessThan(north)
 
   // The selected route is really drawn, not only present in the source.
-  await expect.poll(async () => (await debugState(page)).renderedSelectedFeatures).toBeGreaterThan(0)
+  await expect
+    .poll(async () => (await debugState(page)).renderedSelectedFeatures)
+    .toBeGreaterThan(0)
 })
 
 test('origin and destination pins and one badge per route are on the map', async ({ page }) => {

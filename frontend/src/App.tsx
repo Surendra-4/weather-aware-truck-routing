@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import './App.css'
 import { health } from './api/client'
 import type { Checkpoint, TripPlan } from './api/types'
+import { Attribution } from './components/Attribution'
 import { CheckpointTable } from './components/CheckpointTable'
 import { ForecastSlider } from './components/ForecastSlider'
 import { Legend } from './components/Legend'
+import { Notices } from './components/Notices'
+import { PlanError } from './components/PlanError'
 import { RecommendationBanner } from './components/RecommendationBanner'
-import { RouteCard } from './components/RouteCard'
+import { RouteList } from './components/RouteList'
 import { TripForm } from './components/TripForm'
 import { useHeatmap } from './hooks/useHeatmap'
 import { useTripPlan } from './hooks/useTripPlan'
@@ -14,13 +17,16 @@ import type { MapController } from './map/MapController'
 import { MapView } from './map/MapView'
 
 function App() {
-  const { plan, error, loading, submit } = useTripPlan()
+  const { status, plan, error, retryIn, submit, retry } = useTripPlan()
   const { data: heatmap, error: heatmapError, retry: retryHeatmap } = useHeatmap(plan)
-  const [apiStatus, setApiStatus] = useState('checking')
   const [controller, setController] = useState<MapController | null>(null)
-  // The route the user picked, remembered with the plan it belongs to. A new
+  // The route the driver picked, remembered with the plan it belongs to. A new
   // plan starts on its recommended route without an effect having to reset this.
   const [choice, setChoice] = useState<{ plan: TripPlan; routeId: string } | null>(null)
+  // On a narrow screen the panel is a sheet under the map that can be folded away.
+  const [sheetOpen, setSheetOpen] = useState(true)
+  const results = useRef<HTMLDivElement>(null)
+  const mapOverlay = useRef<HTMLDivElement>(null)
 
   const selected = plan
     ? choice?.plan === plan
@@ -31,14 +37,31 @@ function App() {
 
   // One request on page load wakes the API before the first plan is asked for.
   useEffect(() => {
-    health()
-      .then((result) => setApiStatus(result.status))
-      .catch(() => setApiStatus('unavailable'))
+    const wake = new AbortController()
+    health(wake.signal).catch(() => undefined)
+    return () => wake.abort()
   }, [])
 
   // The map is drawn by its controller. These effects only hand it new data.
   useEffect(() => {
-    if (controller && plan) controller.showPlan(plan)
+    if (!controller) return
+    if (!plan) {
+      controller.clear()
+      return
+    }
+    // Keep the routes clear of what floats over the map: the legend at the top
+    // and everything from the slider's top edge down to the bottom.
+    const overlay = mapOverlay.current
+    const panel = overlay?.parentElement
+    if (overlay && panel) {
+      const frame = panel.getBoundingClientRect()
+      const legend = panel.querySelector('.map-legend')?.getBoundingClientRect()
+      controller.setInsets({
+        top: legend ? legend.bottom - frame.top : 0,
+        bottom: frame.bottom - overlay.getBoundingClientRect().top,
+      })
+    }
+    controller.showPlan(plan)
   }, [controller, plan])
 
   useEffect(() => {
@@ -48,7 +71,11 @@ function App() {
     controller.setHeatmap(plan.heatmap, heatmap.severity)
   }, [controller, plan, heatmap])
 
-  /** The user picked a route on the map. The controller has already highlighted it. */
+  useEffect(() => {
+    if (plan) results.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+  }, [plan])
+
+  /** The driver picked a route on the map. The controller has already highlighted it. */
   const routePickedOnMap = useCallback(
     (routeId: string) => {
       if (plan) setChoice({ plan, routeId })
@@ -67,37 +94,62 @@ function App() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <header className="brand">
-          <span className="brand-mark">TR</span>
-          <span>TrailReady</span>
-          <span className="api-status" aria-live="polite">
-            API {apiStatus}
-          </span>
-        </header>
-        {!plan ? (
-          <TripForm onSubmit={submit} loading={loading} />
-        ) : (
-          <div className="results-panel">
-            <div className="results-header">
-              <p className="eyebrow">YOUR TRIP</p>
-              <h1>
-                {plan.trip.origin.label} <span>→</span> {plan.trip.destination.label}
-              </h1>
-              <p className="fine-print">{plan.warnings.join(' ')}</p>
-            </div>
-            <RecommendationBanner recommendation={plan.recommendation} />
-            <div className="route-list">
-              {plan.routes.map((item) => (
-                <RouteCard
-                  key={item.id}
-                  route={item}
-                  selected={item.id === selected}
-                  onClick={() => selectRoute(item.id)}
+      <aside className={`panel${sheetOpen ? '' : ' collapsed'}`} aria-label="Trip planner">
+        <button
+          type="button"
+          className="sheet-handle"
+          aria-expanded={sheetOpen}
+          aria-controls="panel-content"
+          onClick={() => setSheetOpen((open) => !open)}
+        >
+          <span className="sheet-grip" aria-hidden="true" />
+          {sheetOpen ? 'Hide trip details' : 'Show trip details'}
+        </button>
+        <div className="panel-content" id="panel-content">
+          <header className="brand">
+            <span className="brand-mark" aria-hidden="true">
+              TR
+            </span>
+            <h1>Weather-Aware Truck Routing</h1>
+          </header>
+          <p className="lede">
+            Compare truck routes by forecast weather, load weight and travel time.
+          </p>
+          <TripForm
+            onSubmit={submit}
+            busy={status === 'loading'}
+            serverErrors={error?.code === 'invalid_request' ? error.details : undefined}
+          />
+          {status === 'loading' && (
+            <p className="plan-status" role="status">
+              Finding truck routes and checking the weather along them…
+            </p>
+          )}
+          {status === 'error' && error && (
+            <PlanError error={error} retryIn={retryIn} onRetry={retry} />
+          )}
+          {plan && (
+            <div className="results" ref={results}>
+              <RecommendationBanner recommendation={plan.recommendation} />
+              <Notices plan={plan} />
+              <RouteList routes={plan.routes} selectedId={selected} onSelect={selectRoute} />
+              {route && (
+                <CheckpointTable
+                  routeId={route.id}
+                  checkpoints={route.checkpoints}
+                  onSelect={openCheckpoint}
                 />
-              ))}
+              )}
             </div>
-            {route && <CheckpointTable checkpoints={route.checkpoints} onSelect={openCheckpoint} />}
+          )}
+          <Attribution />
+        </div>
+      </aside>
+      <main className="map-panel">
+        <MapView onController={setController} onRouteSelect={routePickedOnMap} />
+        <Legend />
+        {plan && (
+          <div className="map-overlay-bottom" ref={mapOverlay}>
             <ForecastSlider
               key={plan.heatmap.start}
               start={plan.heatmap.start}
@@ -107,21 +159,8 @@ function App() {
               onHour={(hour) => controller?.setHour(hour)}
               onHeatmapVisible={(visible) => controller?.setHeatmapVisible(visible)}
             />
-            <button className="secondary-button" onClick={() => location.reload()}>
-              Plan another trip
-            </button>
           </div>
         )}
-        {error && (
-          <div className="api-error" role="alert">
-            <strong>{error.message}</strong>
-            <button onClick={() => location.reload()}>Retry</button>
-          </div>
-        )}
-      </aside>
-      <main className="map-panel">
-        <MapView onController={setController} onRouteSelect={routePickedOnMap} />
-        <Legend />
       </main>
     </div>
   )
