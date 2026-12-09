@@ -10,12 +10,13 @@ Enter two places in North America, for example Chicago and Denver, and press "Pl
 
 ![Three truck routes from Chicago to Denver coloured by risk level, with the forecast heatmap underneath](docs/screenshots/02-results.png)
 
-- **Routes** are coloured by risk level along their length. The selected route is drawn wider, with its checkpoints and their ETAs. Click a route, its badge or its card to select it.
+- **Routes** are coloured by risk level along their length. The selected route is drawn wider, with its checkpoints and their ETAs. Click a route, its badge or its strip to select it.
+- **Route strips** in the panel put the three routes on one mile scale, in travel order, so you can see where each route's bad stretch falls. Move the pointer along the selected strip to read a checkpoint; click to open it on the map.
 - **Checkpoints** show their raw wind, gust, rain and snow values beside the level they produce. Click one on the map or in the table. If a load rule raised the level, it says which.
 - **The forecast slider** moves the heatmap from the departure hour to 48 hours later. "Play forecast" animates it.
 - **On a phone** the panel becomes a sheet under the map that folds away.
 
-[`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) has a guided tour with screenshots, a tour of the code and a three-minute demo script.
+[`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) has a guided tour with screenshots, a tour of the code and a three-minute demo script. [`DESIGN.md`](DESIGN.md) records the interface's design system: paper, ink, one typeface, and the five risk levels as the only colours. [`PRODUCT.md`](PRODUCT.md) says who the app is for.
 
 ## Architecture
 

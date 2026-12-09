@@ -3,6 +3,7 @@
 ## Current status
 - Live: https://truck-weather-routing-two.vercel.app (API: https://truck-weather-routing-api-zeta.vercel.app; the weather relay is a Cloudflare Worker whose address is `RELAY_URL` in `.env`).
 - A review on 2026-12-09 (`REVIEW.md`, not committed) listed 7 must-fix, 27 should-fix and 13 nice-to-have findings. All are fixed and deployed except N13 (a finer heatmap grid), which was tried and taken back: see "Deviations".
+- On 2026-12-09 the owner asked for a distinct, minimal interface and for redundant code to be removed. The interface was redesigned ("Strip Map", chosen by the owner from three previews) and the backend and frontend were cleaned up: see "Interface redesign and clean-up" below.
 
 ## Done
 - M0.1 repository hygiene — c754ecf
@@ -28,6 +29,8 @@
 - M7.3 CI — c562ea4
 - M7.4 code quality sweep — 583e80e, d80cf2a
 - M9.1, M9.2 README, walkthrough and the screenshot test — 4854234 and this commit
+- Backend clean-up (owner's request, 2026-12-09) — c99abcf
+- Interface redesign and frontend clean-up (owner's request, 2026-12-09) — 6252d8c
 
 ## Deviations from the plan
 - **D7, sampling interval.** The plan steps the interval up when the longest route needs more than 120 intervals. That refused 10-mile sampling for Chicago to Denver, the plan's own example, because TomTom's third option is a 1,340-mile detour. The interval now steps up when all routes together need more than 360 intervals (`MAX_INTERVALS_PER_PLAN`). A plan still uses at most 363 checkpoints. The notice reads "This trip's route options total N miles, …". PLAN.md was not edited.
@@ -48,6 +51,18 @@
 - **Level colours** follow §10.2.
 - **Not built:** M6.4, the optional truck position marker.
 
+## Interface redesign and clean-up (2026-12-09)
+Asked for by the owner, not by the plan. What was done, and what changed for anyone reading the plan:
+
+- **Design.** The interface was rebuilt on one direction the owner picked from three previews: white paper, black ink, square corners, one typeface (Encode Sans) in three widths, and no accent colour. The five risk levels are the only hues. `PRODUCT.md` says who the app is for, `DESIGN.md` records the design system, and `.impeccable/surfaces/` holds the chosen direction.
+- **Route strips replace the route cards.** Each route is a strip on one shared mile scale, coloured by level in travel order, so the strips show where a bad stretch falls. A route that is not selected shows drive time, distance and its strip; the selected one adds arrival, average risk and the miles at each level. Moving the pointer or a finger along the selected strip reads out the checkpoint underneath; a click or tap opens it on the map. The numbers come from the API as before: nothing is computed from thresholds in the frontend.
+- **Map.** Every route is an ink-cased line (one new layer, `routes-unselected-casing`). Line and checkpoint sizes scale with zoom. ETA labels sit below an east-west stretch and beside a north-south one (two label layers). Each end of the selected route is labelled with the place and time (`place-labels`). All of it still goes through `MapController`.
+- **Phone.** Before the first plan the sheet is as tall as the form, so "Plan trip" is on screen without scrolling. Controls are 44 px under a coarse pointer.
+- **Two independent reviews.** A design reviewer checked the build against the chosen direction three times. Its last verdict left two things open: a route badge could cover a time label on a phone, which was fixed afterwards (`badge-keepouts`) and not sent back for another review, and the font delivery below. A code reviewer listed 23 places of duplicated or dead backend code; all are applied.
+- **Backend clean-up.** One table of error codes with status and message (`errors.ERRORS`); `PlannerError(code)` for every error, so `RouteTooLongError`, the last of the plan's per-code subclasses, is gone. Rules that were written twice have one home. Unreachable branches are deleted. Silent fallbacks now log a warning (never a URL or a key).
+- **Behaviour that changed in the API**, each with a test: it answers in JSON whatever the `Accept` header or `?format=` says (before, those two answered 500); when the relay fails, Open-Meteo is asked directly once, and a 429 from it is reported as `weather_rate_limited` with its wait.
+- **Not done:** serving Encode Sans from the site instead of Google Fonts. It needs the font file added to the repository; the owner has been asked.
+
 ## Blocked
 - Nothing. (For about an hour from 03:00 UTC on 2026-12-09 this machine could not connect to TomTom, Open-Meteo, Photon, Vercel or GitHub, while Cloudflare-hosted services answered. The earlier ~18 s stalls to Vercel were the same network.)
 
@@ -55,24 +70,26 @@
 - The Vercel and Cloudflare tokens in `.env` are both named `truck-routing-deploy` and expire on 2027-01-08. Create new ones to deploy after that.
 - Record the optional walkthrough video from the script in `docs/WALKTHROUGH.md`.
 - Confirm the change to decision D7 above, or say to put the 120-per-route rule back.
+- Say whether Encode Sans should be served from the site itself instead of Google Fonts. It means adding the font file to the repository. The design reviewer recommends it; nothing is broken without it.
 
 ## Milestone self-checks
 - **M0 (real providers, 2026-12-09).** `check_providers.py`: TomTom Chicago to Denver 3 routes, 10,785 points in the first, 115 progress entries, 4.1 s. New York to Los Angeles: HTTP 200, 3 routes, 5.6 s. Photon: 200, "Chicago" in the top 3. TomTom geocode: 5 results with positions. Open-Meteo: 3 points × 7 hours, `X-RateLimit-Cost` 3.0. Basemap: 200, has glyphs, fonts Noto Sans Regular, Bold and Italic.
 - **M1.** Relay check passes: `/health` 200, no key 403, 2 points with the key, `x-ratelimit-remaining` 598 (its own quota). `./scripts/deploy.sh` ran all three parts twice without error. The site returned the app and `/api/health` through the rewrite.
-- **M2–M4.** 755 backend tests pass, Ruff is clean. They cover every row of the M2.3 threshold table, the load rules at 30,000/30,001 and 40,000/40,001 lb, checkpoints and ETAs, scoring, the ten recommendation cases, severity, the corridor grid, the three clients against mocked HTTP, both services, every validation rule and every error code. Outside the suite, 107 boundary cases and 3,951 tie cases were checked by script.
+- **M2–M4.** 747 backend tests pass, Ruff is clean. They cover every row of the M2.3 threshold table, the load rules at 30,000/30,001 and 40,000/40,001 lb, checkpoints and ETAs, scoring, the ten recommendation cases, severity, the corridor grid, the three clients against mocked HTTP, both services, every validation rule and every error code. Outside the suite, 107 boundary cases and 3,951 tie cases were checked by script.
 - **M4.4, real providers, local server, after the backend rework.**
   - Chicago to Denver at 25 miles: 7.0 s (TomTom 6.0 s, weather 0.7 s, our computing 0.2 s), 33 KB gzipped, heatmap 366 cells of 50 km in 1.7 s. Repeated: 0.2 s from cache.
   - Chicago to Denver at 10 miles: sampled every 10 miles, 355 checkpoints.
   - New York to Los Angeles at 10 miles: stepped up to 25, 8.0 s (our computing 0.5 s), 75 KB gzipped. Target of 30 s met.
   - Chicago to Honolulu: `no_route_found`.
   - Three checkpoints checked by hand against the brief: gust 59.1 mph is No Travel for any load; gust 47.0 mph at 42,000 lb is No Travel (L2); gust 42.3 mph at 42,000 lb is Severe (L3).
-- **M5–M7.** `npm run lint` (Oxlint and Prettier, no warnings), `typecheck`, 69 unit tests, the build, and 43 mocked browser tests pass. MapLibre is in its own chunk (1,029 KB, 273 KB gzipped). Screenshots inspected at 1280×720 with the fixture plan.
-- **M6.3 performance.** Sweeping the slider from 0 to 48 in quarter-hour steps on a real GPU (Apple M1, Metal): mean frame 16.6 ms, 95th percentile 17.5 ms, worst 17.6 ms, no long tasks, 0.04 ms per heatmap update.
+- **M5–M7.** `npm run lint` (Oxlint and Prettier, no warnings), `typecheck`, 82 unit tests, the build, and 43 mocked browser tests pass. MapLibre is in its own chunk (1,029 KB, 273 KB gzipped). After the redesign the screens were inspected at 1440×900 and at 390×844 as a touch device, with a real Chicago to Denver plan: empty form, results, strip read-out, checkpoint popup, place suggestions, field errors, loading, a provider error, and the three recommendation outcomes.
+- **M6.3 performance, measured again after the redesign.** The forecast was played for 12 s on a real GPU (Apple M1, Metal), with the real base map and a real Chicago to Denver plan, at 1440×900 and at 390×844: 721 frames each, mean 16.7 ms, 95th percentile 16.7 ms, worst 16.8 ms, no frame over 33 ms, no long tasks. Before the redesign a sweep of the slider measured mean 16.6 ms and worst 17.6 ms.
 - **M7.2.** Three 3,000-mile routes of 40,000 points are planned with under 1.5 s of our own computing (asserted in `test_plan_trip.py`).
-- **Hosted site (M8.1), final deployment.** `check_live.py https://truck-weather-routing-two.vercel.app` passes:
-  - Chicago to Denver at 25 miles: 5.3 s (TomTom 3.4 s, weather 0.3 s, our computing 0.6 s), 32 KB gzipped, heatmap 128 cells of 103 km in 1.2 s. The first deployment took 7 to 11 s.
-  - New York to Los Angeles at 10 miles: stepped up to 25, 8.3 s (our computing 1.7 s), 75 KB gzipped. Target of 30 s met; the first deployment took 31.7 s.
-  - Hand checks on the live answers: gust 58.8 mph is No Travel; gust 49.7 mph at 42,000 lb is No Travel under load rule L2.
+- **Hosted site (M8.1), final deployment (after the redesign and clean-up).** `check_live.py https://truck-weather-routing-two.vercel.app` passes:
+  - Chicago to Denver at 25 miles: 5.3 s (TomTom 3.4 s, weather 0.2 s, our computing 0.7 s), 32 KB gzipped, heatmap 128 cells of 103 km in 0.9 s. The first deployment took 7 to 11 s.
+  - New York to Los Angeles at 10 miles: stepped up to 25, 8.7 s (our computing 2.0 s), 73 KB gzipped. Target of 30 s met; the first deployment took 31.7 s.
+  - Hand checks on the live answers: gust 52.8 mph at 42,000 lb and gust 48.1 mph at 42,000 lb are both No Travel under load rule L2.
+  - `npm run e2e:live` passes, and `npm run e2e:docs` retook the six walkthrough screenshots from the hosted site. Three plans inside one minute used up the weather quota once, and the heatmap of the next plan was refused until the minute had passed; the slider showed its own Retry, as designed.
 - **Vercel's checkpoint.** During the first deployment, about 2,000 requests in a few minutes (measuring a network stall) made Vercel show its security checkpoint to this machine for about 15 minutes. Do not repeat that. The live checks here use a handful of requests.
 
 ## Requirement audit
