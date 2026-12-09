@@ -1,0 +1,41 @@
+import { expect, test } from '@playwright/test'
+import { debugState, mapView, openApp } from './helpers'
+
+test('the map loads a real MapLibre canvas without console errors', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  page.on('pageerror', (error) => errors.push(String(error)))
+
+  await openApp(page)
+
+  await expect(page.locator('.map-view canvas.maplibregl-canvas')).toBeVisible()
+  await expect(mapView(page)).toHaveAttribute('data-route-count', '0')
+  await expect(page.locator('.maplibregl-ctrl-zoom-in')).toBeVisible()
+  await expect(page.locator('.maplibregl-ctrl-attrib')).toBeAttached()
+
+  const state = await debugState(page)
+  expect(state.ready).toBe(true)
+  // Before any plan the layers exist and are empty.
+  expect(state.layers).toEqual([
+    'heatmap',
+    'routes-hit',
+    'routes-unselected',
+    'routes-selected-casing',
+    'routes-selected',
+    'checkpoints-unselected',
+    'checkpoints-selected',
+  ])
+  expect(state.routeFeatures).toBe(0)
+  expect(errors).toEqual([])
+})
+
+test('the legend names all five levels and the heatmap ramp', async ({ page }) => {
+  await openApp(page)
+
+  const legend = page.getByLabel('Map legend')
+  for (const name of ['Low', 'Moderate', 'High', 'Severe', 'No Travel', 'Forecast heatmap']) {
+    await expect(legend).toContainText(name)
+  }
+})
