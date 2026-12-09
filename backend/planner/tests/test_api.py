@@ -1,7 +1,9 @@
 """HTTP endpoints: response shape, validation, the error envelope, throttling (PLAN.md M4.2)."""
 
+import json
 import logging
 import re
+import zlib
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
@@ -26,9 +28,9 @@ from planner.domain.models import (
     WeatherSample,
 )
 from planner.errors import PlannerError
-from planner.services.plan_trip import plan_trip
-from planner.tests.fakes import fake_routes, fake_weather, raising
-from planner.throttles import PlanThrottle
+from planner.services.plan_trip import find_routes, finish_plan, plan_trip
+from planner.tests.fakes import TOMTOM_KEY, fake_routes, fake_weather, load_fixture, raising
+from planner.throttles import PlanThrottle, PrepareThrottle
 
 NOW = datetime(2026, 12, 8, 20, 0, tzinfo=UTC)
 TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
@@ -92,6 +94,18 @@ def plan_service(monkeypatch):
     return calls
 
 
+@pytest.fixture
+def stream_service(monkeypatch):
+    """Run the two steps of a streamed plan on the fake providers."""
+    monkeypatch.setattr(
+        "planner.views.find_routes",
+        lambda trip, *, now: find_routes(trip, now=now, fetch_routes=fake_routes),
+    )
+    monkeypatch.setattr(
+        "planner.views.finish_plan", lambda found: finish_plan(found, fetch_hourly=fake_weather)
+    )
+
+
 def _iso(value: datetime) -> str:
     return value.isoformat()
 
@@ -115,6 +129,20 @@ def _post(path: str, payload):
 
 def _post_plan(payload):
     return _post("/api/plan", payload)
+
+
+def _stream_plan(payload):
+    """Ask for a plan as lines of JSON. Returns the response and its parsed lines."""
+    response = Client().post(
+        "/api/plan",
+        data=payload,
+        content_type="application/json",
+        headers={"Accept": "application/x-ndjson"},
+    )
+    if not response.streaming:
+        return response, []
+    chunks = list(response.streaming_content)
+    return response, [json.loads(chunk) for chunk in chunks]
 
 
 def _error(response) -> dict:
@@ -943,15 +971,241 @@ def test_suggest_answers_502_when_both_providers_failed(monkeypatch):
     assert _error(response)["code"] == "geocoding_unavailable"
 
 
+# ---- POST /api/plan as a stream ----
+
+
+def test_a_streamed_plan_is_the_routes_and_then_the_same_plan(stream_service, plan_service):
+    response, lines = _stream_plan(_payload())
+    whole = _post_plan(_payload()).json()
+
+    assert response.status_code == 200
+    assert response["Content-Type"] == "application/x-ndjson"
+    assert [line["event"] for line in lines] == ["routes", "plan"]
+    assert lines[1]["plan"] == whole
+    assert re.fullmatch(r"routes;dur=\d+, weather;dur=\d+, compute;dur=\d+", lines[1]["timing"])
+
+
+def test_each_streamed_line_is_sent_as_it_is_ready(stream_service):
+    response = Client().post(
+        "/api/plan",
+        data=_payload(),
+        content_type="application/json",
+        headers={"Accept": "application/x-ndjson"},
+    )
+
+    chunks = list(response.streaming_content)
+
+    # One chunk per line, each ending in a newline: the routes can reach the
+    # page while the weather is still being read.
+    assert len(chunks) == 2
+    assert all(chunk.endswith(b"\n") and chunk.count(b"\n") == 1 for chunk in chunks)
+
+
+def test_a_compressed_stream_still_hands_over_the_routes_before_the_plan(stream_service):
+    response = Client().post(
+        "/api/plan",
+        data=_payload(),
+        content_type="application/json",
+        headers={"Accept": "application/x-ndjson", "Accept-Encoding": "gzip, br"},
+    )
+
+    assert response["Content-Encoding"] == "gzip"
+    assert "Accept-Encoding" in response["Vary"]
+    chunks = list(response.streaming_content)
+    reader = zlib.decompressobj(wbits=zlib.MAX_WBITS | 16)
+    # The first chunk alone unpacks to the whole first line: nothing of it is
+    # held back to be sent with the plan.
+    first = json.loads(reader.decompress(chunks[0]))
+    assert first["event"] == "routes"
+    rest = b"".join(reader.decompress(chunk) for chunk in chunks[1:])
+    assert json.loads(rest)["event"] == "plan"
+
+
+def test_the_streamed_routes_have_what_the_page_draws(stream_service):
+    _, lines = _stream_plan(_payload())
+
+    found = lines[0]
+    assert set(found) == {"event", "routes", "checkpoints"}
+    assert found["checkpoints"] == 6 + 6 + 5
+    assert [route["id"] for route in found["routes"]] == ["A", "B", "C"]
+    for route in found["routes"]:
+        assert set(route) == {"id", "distance_mi", "duration_s", "bbox", "coordinates"}
+        assert len(route["bbox"]) == 4
+        # [longitude, latitude], from the origin (0, 0) to the destination (1, 1).
+        assert route["coordinates"][0] == [0.0, 0.0]
+        assert route["coordinates"][-1] == [1.0, 1.0]
+    assert [route["distance_mi"] for route in found["routes"]] == [120.0, 110.0, 100.0]
+
+
+def test_a_streamed_plan_carries_the_warnings_of_its_request(stream_service):
+    _, lines = _stream_plan(_payload(depart_at=_iso(NOW - timedelta(minutes=10))))
+
+    assert lines[1]["plan"]["warnings"] == [DEPARTURE_WARNING]
+
+
+def test_a_streamed_plan_with_bad_input_is_an_ordinary_400(stream_service):
+    response, lines = _stream_plan(_payload(load_lb=-1))
+
+    assert response.status_code == 400
+    assert lines == []
+    assert _error(response)["details"] == {
+        "load_lb": "Load weight must be a whole number from 0 to 80,000 lb."
+    }
+
+
+def test_a_routing_failure_of_a_streamed_plan_is_an_ordinary_error(monkeypatch):
+    monkeypatch.setattr(
+        "planner.views.find_routes",
+        raising(PlannerError("routing_rate_limited", retry_after_s=60)),
+    )
+
+    response, lines = _stream_plan(_payload())
+
+    assert response.status_code == 503
+    assert lines == []
+    assert _error(response)["retry_after_s"] == 60
+
+
+def test_a_weather_failure_of_a_streamed_plan_is_its_last_line(monkeypatch, stream_service):
+    monkeypatch.setattr(
+        "planner.views.finish_plan",
+        raising(PlannerError("weather_rate_limited", retry_after_s=42)),
+    )
+
+    response, lines = _stream_plan(_payload())
+
+    # The routes had gone out with a 200 before the weather was asked for.
+    assert response.status_code == 200
+    assert [line["event"] for line in lines] == ["routes", "error"]
+    assert lines[1]["error"] == {
+        "code": "weather_rate_limited",
+        "message": "The weather service is busy. Please try again shortly.",
+        "details": {},
+        "retry_after_s": 42,
+    }
+
+
+def test_a_bug_while_streaming_is_an_internal_error_line_and_is_logged(
+    monkeypatch, stream_service, caplog
+):
+    monkeypatch.setattr("planner.views.finish_plan", raising(RuntimeError("secret detail")))
+
+    with caplog.at_level(logging.ERROR):
+        _, lines = _stream_plan(_payload())
+
+    assert lines[1]["error"]["code"] == "internal_error"
+    assert "secret detail" not in json.dumps(lines)
+    assert "Unhandled error while streaming a plan" in caplog.text
+
+
+def test_a_plan_is_one_json_document_unless_a_stream_is_asked_for(stream_service, plan_service):
+    response = Client().post(
+        "/api/plan",
+        data=_payload(),
+        content_type="application/json",
+        headers={"Accept": "application/json, text/plain, */*"},
+    )
+
+    assert not response.streaming
+    assert response["Content-Type"] == "application/json"
+
+
+# ---- POST /api/plan/prepare ----
+
+
+@pytest.fixture
+def prepare_service(monkeypatch):
+    """Record the trips whose routes were asked for ahead of a plan."""
+    calls = []
+    monkeypatch.setattr(
+        "planner.views.prepare_routes", lambda trip, *, now: calls.append((trip, now))
+    )
+    return calls
+
+
+def test_prepare_takes_a_plan_request_and_answers_with_no_content(prepare_service):
+    response = _post("/api/plan/prepare", _payload())
+
+    assert response.status_code == 204
+    assert response.content == b""
+    [(trip, now)] = prepare_service
+    assert (trip.origin.label, trip.destination.label) == ("Chicago, IL", "Denver, CO")
+    assert trip.depart_at == NOW + timedelta(hours=2)
+    assert trip.load_lb == 42_000
+    assert now == NOW
+
+
+def test_prepare_refuses_what_a_plan_would_refuse(prepare_service):
+    response = _post("/api/plan/prepare", _payload(origin=MISSING))
+
+    assert response.status_code == 400
+    assert _error(response)["code"] == "invalid_request"
+    assert prepare_service == []
+
+
+def test_prepare_reports_a_routing_failure_in_the_error_envelope(monkeypatch):
+    monkeypatch.setattr("planner.views.prepare_routes", raising(PlannerError("no_route_found")))
+
+    response = _post("/api/plan/prepare", _payload())
+
+    assert response.status_code == 422
+    assert _error(response)["code"] == "no_route_found"
+
+
+def test_prepare_only_accepts_post(prepare_service):
+    response = Client().get("/api/plan/prepare")
+
+    assert response.status_code == 405
+    assert _error(response)["code"] == "method_not_allowed"
+
+
+def test_a_plan_after_prepare_does_not_ask_the_routing_service_again(api, monkeypatch):
+    monkeypatch.setenv("TOMTOM_API_KEY", TOMTOM_KEY)
+    asked = []
+
+    def routing(request):
+        asked.append(request.url.split("?")[0])
+        return 200, {}, json.dumps(load_fixture("tomtom_three_routes.json"))
+
+    api.add_callback("GET", re.compile(r"https://api\.tomtom\.com/routing/.*"), callback=routing)
+    monkeypatch.setattr(
+        "planner.views.plan_trip",
+        lambda trip, *, now: plan_trip(trip, now=now, fetch_hourly=fake_weather),
+    )
+
+    assert _post("/api/plan/prepare", _payload()).status_code == 204
+    asked_by_prepare = len(asked)
+    plan = _post_plan(_payload(depart_at=_iso(NOW + timedelta(hours=2, minutes=20))))
+
+    assert plan.status_code == 200
+    assert asked_by_prepare >= 1
+    # The plan, for a departure in the same hour, started from the kept routes.
+    assert len(asked) == asked_by_prepare
+
+
 # ---- throttling ----
 
 
 def test_throttle_rates_are_the_ones_in_the_contract():
     assert settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] == {
         "plan": "30/min",
+        "prepare": "30/min",
         "heatmap": "30/min",
         "suggest": "300/min",
     }
+
+
+def test_prepare_has_its_own_limit_and_leaves_the_plan_limit_alone(
+    monkeypatch, prepare_service, plan_service
+):
+    monkeypatch.setattr(PrepareThrottle, "rate", "1/min", raising=False)
+
+    assert _post("/api/plan/prepare", _payload()).status_code == 204
+    throttled = _post("/api/plan/prepare", _payload())
+
+    assert throttled.status_code == 429
+    assert _error(throttled)["code"] == "rate_limited"
+    assert _post_plan(_payload()).status_code == 200
 
 
 def test_the_third_plan_request_is_rate_limited_at_2_a_minute(monkeypatch, plan_service):

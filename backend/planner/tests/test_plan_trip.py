@@ -19,7 +19,7 @@ from planner.domain.units import miles_to_meters
 from planner.errors import PlannerError
 from planner.serializers import sampling_reason
 from planner.services import plan_trip as plan_trip_module
-from planner.services.plan_trip import plan_trip
+from planner.services.plan_trip import find_routes, finish_plan, plan_trip, prepare_routes
 from planner.tests.fakes import fake_routes, fake_weather, raising
 
 NOW = datetime(2026, 12, 8, 20, tzinfo=UTC)
@@ -505,6 +505,74 @@ def test_the_largest_plan_and_its_heatmap_stay_within_600_weather_points():
 
 
 # ---- timings ----
+
+
+# ---- the two steps of a plan ----
+
+
+def test_found_routes_are_previewed_before_any_weather_is_asked_for():
+    found = find_routes(_trip(interval_mi=25), now=NOW, fetch_routes=fake_routes)
+
+    preview = found.preview()
+
+    assert [route.id for route in preview.routes] == ["A", "B", "C"]
+    assert [round(route.distance_mi) for route in preview.routes] == [120, 110, 100]
+    assert [route.duration_s for route in preview.routes] == pytest.approx([8_640, 7_920, 7_200])
+    # Checkpoints at 0, 25, 50, 75 and 100 miles and at each destination.
+    assert preview.checkpoints == 6 + 6 + 5
+
+
+def test_a_preview_draws_the_lines_and_names_the_plan_then_gives_its_routes():
+    found = find_routes(_trip(), now=NOW, fetch_routes=fake_routes)
+    preview = found.preview()
+
+    plan = finish_plan(found, fetch_hourly=fake_weather)
+
+    by_id = {route.id: route for route in plan.routes}
+    for route in preview.routes:
+        final = by_id[route.id]
+        assert route.distance_mi == final.distance_mi
+        assert route.duration_s == final.duration_s
+        assert route.bbox == final.bbox
+        # The plan's coloured segments follow the previewed line end to end.
+        drawn = [segment.coordinates for segment in final.segments]
+        assert drawn[0][0] == pytest.approx(route.line[0][::-1])
+        assert drawn[-1][-1] == pytest.approx(route.line[-1][::-1])
+
+
+def test_a_plan_is_its_two_steps_one_after_the_other():
+    stepwise = finish_plan(
+        find_routes(_trip(), now=NOW, fetch_routes=fake_routes), fetch_hourly=fake_weather
+    )
+
+    whole = _plan()
+
+    assert (whole.routes, whole.recommendation, whole.heatmap, whole.sampling) == (
+        stepwise.routes,
+        stepwise.recommendation,
+        stepwise.heatmap,
+        stepwise.sampling,
+    )
+
+
+def test_finding_routes_fails_before_the_preview_when_there_are_none():
+    with pytest.raises(PlannerError) as failure:
+        find_routes(_trip(), now=NOW, fetch_routes=lambda *args, **kwargs: [])
+
+    assert failure.value.code == "no_route_found"
+
+
+def test_preparing_asks_the_routing_service_for_the_trip_and_nothing_else():
+    asked = []
+
+    def routes(origin, destination, depart_at, load_lb, *, now):
+        asked.append((origin, destination, depart_at, load_lb, now))
+        return fake_routes(origin, destination, depart_at, load_lb)
+
+    trip = _trip()
+    prepare_routes(trip, now=NOW, fetch_routes=routes)
+
+    assert asked == [(trip.origin, trip.destination, trip.depart_at, trip.load_lb, NOW)]
 
 
 def test_timings_separate_the_providers_from_our_own_computing(monkeypatch):

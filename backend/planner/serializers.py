@@ -30,6 +30,7 @@ from planner.domain.models import (
     Place,
     RiskLevel,
     RoutePlan,
+    RoutesFound,
     Sampling,
     TripPlan,
     TripRequest,
@@ -281,6 +282,23 @@ def plan_json(plan: TripPlan) -> dict:
             "points": [[round(lat, 3), round(lon, 3)] for lat, lon in plan.heatmap.points],
         },
         "warnings": list(plan.warnings),
+    }
+
+
+def routes_found_json(found: RoutesFound) -> dict:
+    """Return the first line of a streamed plan: the routes, before their weather is known."""
+    return {
+        "routes": [
+            {
+                "id": route.id,
+                "distance_mi": round(route.distance_mi, 1),
+                "duration_s": round(route.duration_s),
+                "bbox": [round(value, 5) for value in route.bbox],
+                "coordinates": [[round(lon, 5), round(lat, 5)] for lat, lon in route.line],
+            }
+            for route in found.routes
+        ],
+        "checkpoints": found.checkpoints,
     }
 
 

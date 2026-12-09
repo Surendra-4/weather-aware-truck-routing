@@ -277,6 +277,25 @@ class PlanTimings:
 
 
 @dataclass(frozen=True)
+class RoutePreview:
+    """A route as the routing service found it: its line and totals, before any weather."""
+
+    id: str
+    distance_mi: float
+    duration_s: float
+    bbox: tuple[float, float, float, float]
+    line: tuple[Point, ...]
+
+
+@dataclass(frozen=True)
+class RoutesFound:
+    """The first news of a plan: its routes, and how many checkpoints get a forecast."""
+
+    routes: tuple[RoutePreview, ...]
+    checkpoints: int
+
+
+@dataclass(frozen=True)
 class TripPlan:
     """Complete plan result."""
 
