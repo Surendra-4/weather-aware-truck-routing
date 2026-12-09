@@ -289,7 +289,7 @@ def test_plan_response_carries_the_values_of_the_plan(plan_service):
     }
     assert body["heatmap"]["start"] == "2026-12-08T22:00:00Z"
     assert body["heatmap"]["hours"] == 48
-    assert 1 <= len(body["heatmap"]["points"]) <= 400
+    assert 1 <= len(body["heatmap"]["points"]) <= 150
     assert body["warnings"] == []
 
 

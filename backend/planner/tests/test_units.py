@@ -61,10 +61,9 @@ def test_miles_and_metres_convert_both_ways():
         ("WEATHER_CACHE_TTL_S", 1_800),
         ("ROUTE_CACHE_TTL_S", 600),
         ("SUGGEST_CACHE_TTL_S", 600),
-        # These three differ from PLAN.md on purpose: one budget for the whole plan.
+        ("HEATMAP_MAX_CELLS", 150),
+        # Differs from PLAN.md on purpose: 360 intervals for the whole plan, not 120 a route.
         ("MAX_INTERVALS_PER_PLAN", 360),
-        ("HEATMAP_MIN_CELLS", 150),
-        ("HEATMAP_MAX_CELLS", 400),
     ],
 )
 def test_constant_has_the_agreed_value(name, value):
