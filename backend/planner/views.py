@@ -2,33 +2,48 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import zlib
+from collections.abc import Iterator
 from dataclasses import replace
 
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from rest_framework import exceptions as drf_exceptions
 from rest_framework.negotiation import BaseContentNegotiation
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from planner.domain.constants import SUGGEST_MAX_CHARS, SUGGEST_MIN_CHARS
+from planner.domain.models import PlanTimings
 from planner.errors import PlannerError
-from planner.exceptions import error_response, parse_json
+from planner.exceptions import error_json, error_response, parse_json
 from planner.serializers import (
     heatmap_json,
     iso,
     plan_json,
+    routes_found_json,
     suggest_json,
     validate_heatmap,
     validate_plan,
 )
 from planner.services import geocode
 from planner.services.heatmap import heatmap
-from planner.services.plan_trip import plan_trip
-from planner.throttles import HeatmapThrottle, PlanThrottle, SuggestThrottle
+from planner.services.plan_trip import (
+    FoundRoutes,
+    find_routes,
+    finish_plan,
+    plan_trip,
+    prepare_routes,
+)
+from planner.throttles import HeatmapThrottle, PlanThrottle, PrepareThrottle, SuggestThrottle
 
 logger = logging.getLogger(__name__)
+
+# A client that sends this in ``Accept`` gets a plan as lines of JSON, as they are ready.
+STREAM_TYPE = "application/x-ndjson"
 
 
 class JSONOnlyNegotiation(BaseContentNegotiation):
@@ -66,23 +81,96 @@ class HealthView(PlannerAPIView):
         return Response({"status": "ok", "time": iso(timezone.now())})
 
 
+def _server_timing(timings: PlanTimings) -> str:
+    return (
+        f"routes;dur={timings.routes_ms:.0f}, weather;dur={timings.weather_ms:.0f}, "
+        f"compute;dur={timings.compute_ms:.0f}"
+    )
+
+
+def _line(body: dict) -> bytes:
+    return json.dumps(body, separators=(",", ":")).encode() + b"\n"
+
+
+def _plan_lines(found: FoundRoutes, warnings: list[str]) -> Iterator[bytes]:
+    """Yield a plan as two lines of JSON: its routes at once, then the plan or an error.
+
+    The HTTP status has gone out as 200 by the time the weather is asked for,
+    so a failure from here on travels as a line holding the usual error envelope.
+    """
+    yield _line({"event": "routes", **routes_found_json(found.preview())})
+    try:
+        plan = finish_plan(found)
+        plan = replace(plan, warnings=(*warnings, *plan.warnings))
+        body = {"event": "plan", "plan": plan_json(plan), "timing": _server_timing(plan.timings)}
+    except PlannerError as error:
+        body = {"event": "error", **error_json(error)}
+    except Exception:
+        # A bug. Log it with its traceback; the client learns nothing of it.
+        logger.exception("Unhandled error while streaming a plan")
+        body = {"event": "error", **error_json(PlannerError("internal_error"))}
+    yield _line(body)
+
+
+def _gzip_lines(lines: Iterator[bytes]) -> Iterator[bytes]:
+    """Compress a stream, handing over each line as soon as it has been compressed.
+
+    Django's gzip middleware keeps a short line in its buffer until more data
+    follows it, which would hold the routes back until the plan is ready.
+    """
+    compressor = zlib.compressobj(wbits=zlib.MAX_WBITS | 16)  # 16: the gzip container
+    for line in lines:
+        yield compressor.compress(line) + compressor.flush(zlib.Z_SYNC_FLUSH)
+    yield compressor.flush()
+
+
 class PlanView(PlannerAPIView):
-    """``POST /api/plan``: routes, checkpoints, risk and a recommendation for one trip."""
+    """``POST /api/plan``: routes, checkpoints, risk and a recommendation for one trip.
+
+    The answer is one JSON document. A client that asks for ``STREAM_TYPE``
+    gets it in two lines instead, so it can show the routes while their weather
+    is still being read.
+    """
 
     throttle_classes = [PlanThrottle]
 
     def post(self, request):
         now = timezone.now()
         trip, warnings = validate_plan(parse_json(request), now)
+        if STREAM_TYPE in request.headers.get("Accept", ""):
+            # Routes are found before the first byte goes out, so a trip with
+            # no route, or a routing failure, is still an ordinary error answer.
+            found = find_routes(trip, now=now)
+            lines = _plan_lines(found, warnings)
+            response = StreamingHttpResponse(content_type=STREAM_TYPE)
+            patch_vary_headers(response, ("Accept-Encoding",))
+            if "gzip" in request.headers.get("Accept-Encoding", ""):
+                lines = _gzip_lines(lines)
+                response["Content-Encoding"] = "gzip"
+            response.streaming_content = lines
+            return response
         plan = plan_trip(trip, now=now)
         plan = replace(plan, warnings=(*warnings, *plan.warnings))
         response = Response(plan_json(plan))
-        timings = plan.timings
-        response["Server-Timing"] = (
-            f"routes;dur={timings.routes_ms:.0f}, weather;dur={timings.weather_ms:.0f}, "
-            f"compute;dur={timings.compute_ms:.0f}"
-        )
+        response["Server-Timing"] = _server_timing(plan.timings)
         return response
+
+
+class PrepareView(PlannerAPIView):
+    """``POST /api/plan/prepare``: find a trip's routes before its plan is asked for.
+
+    It takes the body of ``POST /api/plan`` and answers with no content. The
+    page sends it once both places are chosen, so that most of the wait for
+    the plan is over by the time "Plan trip" is pressed.
+    """
+
+    throttle_classes = [PrepareThrottle]
+
+    def post(self, request):
+        now = timezone.now()
+        trip, _ = validate_plan(parse_json(request), now)
+        prepare_routes(trip, now=now)
+        return HttpResponse(status=204)
 
 
 class HeatmapView(PlannerAPIView):

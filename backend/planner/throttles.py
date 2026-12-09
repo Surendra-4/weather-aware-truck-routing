@@ -12,6 +12,10 @@ class PlanThrottle(AnonRateThrottle):
     scope = "plan"
 
 
+class PrepareThrottle(AnonRateThrottle):
+    scope = "prepare"
+
+
 class HeatmapThrottle(AnonRateThrottle):
     scope = "heatmap"
 

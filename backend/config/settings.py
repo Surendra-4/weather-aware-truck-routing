@@ -54,7 +54,12 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [],
     "UNAUTHENTICATED_USER": None,
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
-    "DEFAULT_THROTTLE_RATES": {"plan": "30/min", "heatmap": "30/min", "suggest": "300/min"},
+    "DEFAULT_THROTTLE_RATES": {
+        "plan": "30/min",
+        "prepare": "30/min",
+        "heatmap": "30/min",
+        "suggest": "300/min",
+    },
 }
 
 LOGGING = {

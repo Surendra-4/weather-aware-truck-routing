@@ -9,19 +9,21 @@ from django.http import HttpRequest, JsonResponse
 from planner.errors import PlannerError
 
 
+def error_json(error: PlannerError) -> dict:
+    """Return the error envelope: ``{"error": {code, message, details, retry_after_s}}``."""
+    return {
+        "error": {
+            "code": error.code,
+            "message": error.message,
+            "details": error.details,
+            "retry_after_s": error.retry_after_s,
+        }
+    }
+
+
 def error_response(error: PlannerError) -> JsonResponse:
-    """Return ``{"error": {code, message, details, retry_after_s}}`` with the code's HTTP status."""
-    return JsonResponse(
-        {
-            "error": {
-                "code": error.code,
-                "message": error.message,
-                "details": error.details,
-                "retry_after_s": error.retry_after_s,
-            }
-        },
-        status=error.status,
-    )
+    """Return the error envelope with the code's HTTP status."""
+    return JsonResponse(error_json(error), status=error.status)
 
 
 def parse_json(request: HttpRequest):
