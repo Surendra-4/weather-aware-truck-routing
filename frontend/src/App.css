@@ -1,6 +1,7 @@
 :root {
   --panel-width: 450px;
   --panel-pad-top: 22px;
+  --panel-inline: 26px;
   --sheet-height: 45dvh;
   --sheet-handle-height: 48px;
 }
@@ -29,9 +30,23 @@
   overflow: hidden;
 }
 
+/*
+ * The panel is chart paper: the warm cream of a printed map's margin, beside
+ * the map's own tans and greens. Inside it "paper" and "ink" mean the chart's,
+ * so nothing below needs to know which ground it is on.
+ */
 .panel {
+  --paper: var(--chart);
+  --ink: var(--chart-ink);
+  --ink-2: var(--chart-ink-2);
+  --ink-3: var(--chart-ink-3);
+  --ground: var(--chart-ground);
+  --rule-soft: var(--chart-rule);
+  accent-color: var(--ink);
   background: var(--paper);
   border-right: 2px solid var(--ink);
+  caret-color: var(--ink);
+  color: var(--ink);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -45,7 +60,7 @@
   flex-direction: column;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--panel-pad-top) 26px 18px;
+  padding: var(--panel-pad-top) var(--panel-inline) 18px;
   /* Anything positioned inside scrolls with the content instead of escaping to the panel. */
   position: relative;
   scrollbar-color: var(--ink) transparent;
@@ -74,6 +89,7 @@
     /* Fields a thumb can hit. */
     --control-height: 44px;
     --panel-pad-top: 16px;
+    --panel-inline: 18px;
   }
 
   .app-shell {
@@ -137,15 +153,39 @@
   }
 
   .panel-content {
-    padding: var(--panel-pad-top) 18px 16px;
+    padding: var(--panel-pad-top) var(--panel-inline) 16px;
   }
 }
 
-/* ---- Panel header ---- */
+/* ---- The question: the product name and the trip form, on night ---- */
 
-.brand {
-  border-bottom: var(--rule) solid var(--ink);
-  padding-bottom: 12px;
+/*
+ * Where the trip is asked for. Inside it paper and ink are night's: light
+ * lettering and light-ruled fields on dark. The answer below it is read on
+ * chart paper. On a phone the sheet's handle sits on top of it and shares its
+ * ground, so the sheet opens with one dark band.
+ */
+.ask,
+.sheet-handle {
+  --paper: var(--night);
+  --ink: var(--night-ink);
+  --ink-2: var(--night-ink-2);
+  --ink-3: var(--night-ink-3);
+  --ground: var(--night-ground);
+  --rule-soft: var(--night-rule);
+  accent-color: var(--ink);
+  background: var(--paper);
+  caret-color: var(--ink);
+  color: var(--ink);
+  /* The browser's own parts of a field (the calendar mark, the number arrows) follow. */
+  color-scheme: dark;
+}
+
+/* It runs to the panel's edges. */
+.ask {
+  flex: none;
+  margin: calc(-1 * var(--panel-pad-top)) calc(-1 * var(--panel-inline)) 0;
+  padding: var(--panel-pad-top) var(--panel-inline) 22px;
 }
 
 .brand h1 {
