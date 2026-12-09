@@ -18,13 +18,17 @@ def _as_bool(value: str | None, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
-DEBUG = _as_bool(os.getenv("DJANGO_DEBUG"), default=True)
-if DEBUG:
-    SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "local-development-only-secret-key")
-else:
-    SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
-    if not SECRET_KEY:
-        raise RuntimeError("DJANGO_SECRET_KEY is required when DJANGO_DEBUG is false")
+# Debug is off unless asked for, so a deployment that loses its settings does
+# not start showing debug pages.
+DEBUG = _as_bool(os.getenv("DJANGO_DEBUG"), default=False)
+
+# Vercel sets VERCEL=1. A deployment must bring its own secret; a local run may
+# use the fixed development value so that tests need no .env file.
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if os.getenv("VERCEL"):
+        raise RuntimeError("DJANGO_SECRET_KEY is required on a deployment")
+    SECRET_KEY = "local-development-only-secret-key"
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
@@ -45,6 +49,10 @@ CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
         "LOCATION": "truck-routing-cache",
+        # One plan stores a forecast per weather point (up to about 550), next to
+        # cached routes and the throttle counters. The default of 300 entries
+        # would make every plan evict its own data.
+        "OPTIONS": {"MAX_ENTRIES": 10_000},
     }
 }
 

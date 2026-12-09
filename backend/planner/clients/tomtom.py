@@ -1,8 +1,13 @@
-"""TomTom truck routing and geocoding clients."""
+"""TomTom truck routing and geocoding.
+
+The API key travels in the query string, so a request URL must never reach a
+log or an error message. Failures are raised as ``PlannerError`` with
+``from None``: the ``requests`` exception they replace carries the full URL.
+"""
 
 from __future__ import annotations
 
-import math
+import logging
 import os
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -11,104 +16,129 @@ from urllib.parse import quote
 import requests
 from django.core.cache import cache
 
-from planner.domain.geo import cumulative_distances, haversine_m
+from planner.domain.constants import (
+    DEPART_AT_MIN_LEAD_MIN,
+    DUPLICATE_MATCHES,
+    DUPLICATE_SAMPLES,
+    DUPLICATE_WITHIN_MI,
+    MAX_GROSS_LB,
+    MAX_ROUTES,
+    ROUTE_CACHE_TTL_S,
+    TRUCK_TARE_LB,
+)
+from planner.domain.geo import cumulative_distances, haversine_m, position_at_distance
 from planner.domain.models import Place, RawRoute
+from planner.domain.units import lb_to_kg, miles_to_meters
 from planner.errors import PlannerError
 
+logger = logging.getLogger(__name__)
+
 BASE_URL = "https://api.tomtom.com"
-ROUTE_MESSAGE = "The routing service is unavailable right now. Please try again shortly."
-NO_ROUTE_MESSAGE = "No truck route was found between these places."
+MAIN_TIMEOUT_S = 30
+FALLBACK_TIMEOUT_S = 15
+GEOCODE_TIMEOUT_S = 5
+GEOCODE_LIMIT = 5
+GEOCODE_COUNTRIES = "US,CA,MX"
+# Tried in this order, one route each, when TomTom returns fewer than three routes.
+FALLBACK_OPTIONS: tuple[dict[str, str], ...] = (
+    {"avoid": "tollRoads"},
+    {"routeType": "short"},
+    {"routeType": "eco"},
+)
+NO_ROUTE_CODES = {"NO_ROUTE_FOUND", "MAP_MATCHING_FAILURE"}
 
 
-def _error(code: str, message: str, retry: int | None = None) -> PlannerError:
-    return PlannerError(code, message, retry)
+def _api_key(error_code: str) -> str:
+    """Return the TomTom key, or fail with a log line that says it is missing."""
+    key = os.getenv("TOMTOM_API_KEY", "").strip()
+    if not key:
+        logger.error("TOMTOM_API_KEY is not set. Add it to .env to plan routes.")
+        raise PlannerError(error_code)
+    return key
 
 
-def _normalise_progress(
-    item: dict[str, Any], points: list[tuple[float, float]]
+def gross_weight_kg(load_lb: float) -> int:
+    """Return the vehicle weight sent to TomTom: cargo plus the empty truck, capped."""
+    return round(lb_to_kg(min(load_lb + TRUCK_TARE_LB, MAX_GROSS_LB)))
+
+
+def _progress_knots(
+    item: dict[str, Any], points: list[tuple[float, float]], length_m: float, duration_s: float
 ) -> tuple[tuple[float, float], ...]:
-    summary = item.get("summary", {})
-    length = float(summary.get("lengthInMeters") or 0)
-    duration = float(summary.get("travelTimeInSeconds") or 0)
+    """Turn TomTom's ``progress`` list into (metres, seconds) knots.
+
+    The result always starts at (0, 0) and ends at (length, duration). An entry
+    without a distance takes it from the geometry. Knots are sorted by distance
+    and any whose time runs backwards is dropped.
+    """
     cumulative = cumulative_distances(points)
     knots: list[tuple[float, float]] = []
-    for knot in item.get("progress") or []:
+    for entry in item.get("progress") or []:
         try:
-            index = max(0, min(len(cumulative) - 1, int(knot.get("pointIndex", 0))))
-            distance = knot.get("distanceInMeters")
+            distance = entry.get("distanceInMeters")
             if distance is None:
+                index = max(0, min(len(cumulative) - 1, int(entry["pointIndex"])))
                 distance = cumulative[index]
-            knots.append((float(distance), float(knot.get("travelTimeInSeconds", 0))))
-        except (TypeError, ValueError):
+            knots.append((float(distance), float(entry["travelTimeInSeconds"])))
+        except (KeyError, TypeError, ValueError):
             continue
-    knots.sort(key=lambda pair: pair[0])
-    filtered: list[tuple[float, float]] = []
-    previous_time = -math.inf
+    knots.sort()
+
+    # Keep knots strictly inside the route whose time never runs backwards or
+    # past the route's own duration, then close with the route's totals. A last
+    # knot within a metre of the end is thereby replaced by (length, duration).
+    ordered: list[tuple[float, float]] = [(0.0, 0.0)]
     for distance, seconds in knots:
-        if seconds >= previous_time:
-            filtered.append((distance, seconds))
-            previous_time = seconds
-    if not filtered:
-        return ((0.0, 0.0), (length, duration))
-    filtered[0] = (0.0, 0.0)
-    if abs(filtered[-1][0] - length) <= 1:
-        filtered[-1] = (length, duration)
-    else:
-        filtered.append((length, duration))
-    return tuple(filtered)
+        inside = 0 < distance < length_m - 1
+        if inside and ordered[-1][1] <= seconds <= duration_s:
+            ordered.append((distance, seconds))
+    ordered.append((length_m, duration_s))
+    return tuple(ordered)
 
 
-def _parse_route(item: dict[str, Any]) -> RawRoute:
+def _parse_route(item: dict[str, Any]) -> RawRoute | None:
+    """Read one TomTom route, or return None if it has no usable geometry."""
     points: list[tuple[float, float]] = []
-    for leg in item.get("legs", []):
-        for point in leg.get("points", []):
+    for leg in item.get("legs") or []:
+        for point in leg.get("points") or []:
             try:
                 points.append((float(point["latitude"]), float(point["longitude"])))
             except (KeyError, TypeError, ValueError):
-                pass
-    summary = item.get("summary", {})
+                continue
+    summary = item.get("summary") or {}
+    length_m = float(summary.get("lengthInMeters") or 0)
+    duration_s = float(summary.get("travelTimeInSeconds") or 0)
+    if len(points) < 2 or length_m <= 0:
+        return None
     return RawRoute(
         points=tuple(points),
-        length_m=float(summary.get("lengthInMeters") or 0),
-        duration_s=float(summary.get("travelTimeInSeconds") or 0),
+        length_m=length_m,
+        duration_s=duration_s,
         traffic_delay_s=float(summary.get("trafficDelayInSeconds") or 0),
-        progress=_normalise_progress(item, points),
+        progress=_progress_knots(item, points, length_m, duration_s),
     )
 
 
-def _route_url(origin: Place, destination: Place) -> str:
-    path = f"{origin.lat:.5f},{origin.lon:.5f}:{destination.lat:.5f},{destination.lon:.5f}"
-    return f"{BASE_URL}/routing/1/calculateRoute/{path}/json"
-
-
-def _params(
-    origin: Place,
-    destination: Place,
-    depart_at: datetime,
-    load_lb: float,
-    *,
-    alternatives: int,
-    now: datetime | None = None,
-    **extra: Any,
+def route_params(
+    depart_at: datetime, load_lb: float, *, alternatives: int, now: datetime, **options: str
 ) -> list[tuple[str, Any]]:
-    gross_kg = round(min(load_lb + 35_000, 80_000) * 0.45359237)
-    pairs: list[tuple[str, Any]] = [
-        ("key", os.getenv("TOMTOM_API_KEY", "")),
+    """Return the query parameters for a truck route request, without the key."""
+    params: list[tuple[str, Any]] = [
         ("maxAlternatives", alternatives),
         ("travelMode", "truck"),
         ("vehicleCommercial", "true"),
-        ("vehicleWeight", gross_kg),
+        ("vehicleWeight", gross_weight_kg(load_lb)),
         ("traffic", "true"),
-        ("routeType", extra.pop("routeType", "fastest")),
+        ("routeType", options.pop("routeType", "fastest")),
         ("routeRepresentation", "polyline"),
-        ("extendedRouteRepresentation", "travelTime"),
+        # A list of pairs keeps this repeated parameter.
         ("extendedRouteRepresentation", "distance"),
+        ("extendedRouteRepresentation", "travelTime"),
     ]
-    current = now or datetime.now(UTC)
-    if depart_at.astimezone(UTC) - current.astimezone(UTC) >= timedelta(minutes=5):
-        pairs.append(("departAt", depart_at.astimezone(UTC).isoformat()))
-    pairs.extend(extra.items())
-    return pairs
+    if depart_at - now >= timedelta(minutes=DEPART_AT_MIN_LEAD_MIN):
+        params.append(("departAt", depart_at.astimezone(UTC).replace(microsecond=0).isoformat()))
+    params.extend(options.items())
+    return params
 
 
 def _request_routes(
@@ -119,142 +149,129 @@ def _request_routes(
     *,
     alternatives: int,
     timeout: float,
-    now: datetime | None = None,
-    **extra: Any,
+    now: datetime,
+    **options: str,
 ) -> list[RawRoute]:
+    key = _api_key("routing_unavailable")
+    path = f"{origin.lat:.5f},{origin.lon:.5f}:{destination.lat:.5f},{destination.lon:.5f}"
+    params = [
+        ("key", key),
+        *route_params(depart_at, load_lb, alternatives=alternatives, now=now, **options),
+    ]
     try:
         response = requests.get(
-            _route_url(origin, destination),
-            params=_params(
-                origin, destination, depart_at, load_lb, alternatives=alternatives, now=now, **extra
-            ),
-            timeout=timeout,
+            f"{BASE_URL}/routing/1/calculateRoute/{path}/json", params=params, timeout=timeout
         )
-    except requests.Timeout as exc:
-        raise _error("upstream_timeout", "A data provider took too long to answer.") from exc
-    except requests.RequestException as exc:
-        raise _error("routing_unavailable", ROUTE_MESSAGE) from exc
+    except requests.Timeout:
+        raise PlannerError("upstream_timeout") from None
+    except requests.RequestException:
+        raise PlannerError("routing_unavailable") from None
     try:
         body = response.json()
     except ValueError:
         body = {}
-    detail = body.get("detailedError", {}) if isinstance(body, dict) else {}
-    provider_code = detail.get("code")
-    if provider_code in {"NO_ROUTE_FOUND", "MAP_MATCHING_FAILURE"}:
-        raise _error("no_route_found", NO_ROUTE_MESSAGE)
+    if not isinstance(body, dict):
+        body = {}
+    # TomTom's own error code decides the outcome whatever the HTTP status is.
+    provider_code = (body.get("detailedError") or {}).get("code")
+    if provider_code in NO_ROUTE_CODES:
+        raise PlannerError("no_route_found")
     if provider_code == "COMPUTE_TIME_LIMIT_EXCEEDED":
-        raise _error("upstream_timeout", "A data provider took too long to answer.")
+        raise PlannerError("upstream_timeout")
     if response.status_code == 429:
-        raise _error(
-            "routing_rate_limited", "The routing service is busy. Please try again in a minute.", 60
-        )
+        raise PlannerError("routing_rate_limited", retry_after_s=60)
     if response.status_code != 200:
-        raise _error("routing_unavailable", ROUTE_MESSAGE)
-    return [_parse_route(item) for item in body.get("routes", [])]
+        logger.warning("TomTom routing answered HTTP %s", response.status_code)
+        raise PlannerError("routing_unavailable")
+    routes = [_parse_route(item) for item in body.get("routes") or []]
+    return [route for route in routes if route is not None]
 
 
-def _at_fraction(route: RawRoute, fraction: float) -> tuple[float, float]:
-    points = list(route.points)
-    if not points:
-        return (0.0, 0.0)
-    cumulative = cumulative_distances(points)
-    target = route.length_m * fraction
-    for index in range(1, len(cumulative)):
-        if cumulative[index] >= target:
-            span = cumulative[index] - cumulative[index - 1]
-            ratio = 0 if span == 0 else (target - cumulative[index - 1]) / span
-            a, b = points[index - 1], points[index]
-            return a[0] + (b[0] - a[0]) * ratio, a[1] + (b[1] - a[1]) * ratio
-    return points[-1]
+def is_duplicate(first: RawRoute, second: RawRoute) -> bool:
+    """Return True if two routes follow practically the same roads.
 
-
-def _duplicate(first: RawRoute, second: RawRoute) -> bool:
-    return (
-        sum(
-            haversine_m(_at_fraction(first, n / 20), _at_fraction(second, n / 20)) <= 1609.344
-            for n in range(1, 20)
+    Positions are compared at 5%, 10%, ... 95% of each route's own length.
+    """
+    limit_m = miles_to_meters(DUPLICATE_WITHIN_MI)
+    lines = [(route.points, cumulative_distances(route.points)) for route in (first, second)]
+    close = 0
+    for step in range(1, DUPLICATE_SAMPLES + 1):
+        share = step / (DUPLICATE_SAMPLES + 1)
+        a, b = (
+            position_at_distance(points, cumulative, cumulative[-1] * share)
+            for points, cumulative in lines
         )
-        >= 18
-    )
+        close += haversine_m(a, b) <= limit_m
+    return close >= DUPLICATE_MATCHES
 
 
 def fetch_routes(
-    origin: Place,
-    destination: Place,
-    depart_at: datetime,
-    load_lb: float,
-    *,
-    now: datetime | None = None,
+    origin: Place, destination: Place, depart_at: datetime, load_lb: float, *, now: datetime
 ) -> list[RawRoute]:
-    """Fetch TomTom truck routes and add non-duplicate fallback routes."""
-    gross_kg = round(min(load_lb + 35_000, 80_000) * 0.45359237)
+    """Return up to three distinct truck routes, best first.
+
+    TomTom is asked for two alternatives. If that times out it is asked once
+    more for a single route. While there are fewer than three, single routes are
+    requested with other preferences and kept when they are not duplicates; a
+    failed request of that kind is skipped and never fails the plan.
+    """
     hour = depart_at.astimezone(UTC).replace(minute=0, second=0, microsecond=0).isoformat()
     key = (
-        f"route:{origin.lat:.4f},{origin.lon:.4f}:"
-        f"{destination.lat:.4f},{destination.lon:.4f}:{hour}:{gross_kg}"
+        f"route:{origin.lat:.4f},{origin.lon:.4f}:{destination.lat:.4f},{destination.lon:.4f}"
+        f":{hour}:{gross_weight_kg(load_lb)}"
     )
     cached = cache.get(key)
     if cached is not None:
         return cached
+
+    request = (origin, destination, depart_at, load_lb)
     try:
         routes = _request_routes(
-            origin, destination, depart_at, load_lb, alternatives=2, timeout=30, now=now
+            *request, alternatives=MAX_ROUTES - 1, timeout=MAIN_TIMEOUT_S, now=now
         )
-    except PlannerError as exc:
-        if exc.code != "upstream_timeout":
+    except PlannerError as error:
+        if error.code != "upstream_timeout":
             raise
-        routes = _request_routes(
-            origin, destination, depart_at, load_lb, alternatives=0, timeout=30, now=now
-        )
-    if len(routes) < 3:
-        for options in ({"avoid": "tollRoads"}, {"routeType": "short"}, {"routeType": "eco"}):
-            if len(routes) >= 3:
-                break
-            try:
-                candidates = _request_routes(
-                    origin,
-                    destination,
-                    depart_at,
-                    load_lb,
-                    alternatives=0,
-                    timeout=15,
-                    now=now,
-                    **options,
-                )
-            except PlannerError:
-                continue
-            if candidates and not any(_duplicate(candidates[0], route) for route in routes):
-                routes.append(candidates[0])
+        routes = _request_routes(*request, alternatives=0, timeout=MAIN_TIMEOUT_S, now=now)
+
+    for options in FALLBACK_OPTIONS:
+        if len(routes) >= MAX_ROUTES:
+            break
+        try:
+            candidates = _request_routes(
+                *request, alternatives=0, timeout=FALLBACK_TIMEOUT_S, now=now, **options
+            )
+        except PlannerError:
+            continue
+        if candidates and not any(is_duplicate(candidates[0], route) for route in routes):
+            routes.append(candidates[0])
+
     if not routes:
-        raise _error("no_route_found", NO_ROUTE_MESSAGE)
-    cache.set(key, routes[:3], 600)
-    return routes[:3]
+        raise PlannerError("no_route_found")
+    routes = routes[:MAX_ROUTES]
+    cache.set(key, routes, ROUTE_CACHE_TTL_S)
+    return routes
 
 
-def geocode_tomtom(query: str) -> list[Place]:
-    """Resolve a search string through TomTom geocoding."""
-    url = f"{BASE_URL}/search/2/geocode/{quote(query, safe='')}.json"
+def geocode(query: str) -> list[Place]:
+    """Return places matching a search string. Used when Photon cannot answer."""
+    key = _api_key("geocoding_unavailable")
     try:
         response = requests.get(
-            url,
-            params={"key": os.getenv("TOMTOM_API_KEY", ""), "limit": 5, "countrySet": "US,CA,MX"},
-            timeout=5,
+            f"{BASE_URL}/search/2/geocode/{quote(query, safe='')}.json",
+            params={"key": key, "limit": GEOCODE_LIMIT, "countrySet": GEOCODE_COUNTRIES},
+            timeout=GEOCODE_TIMEOUT_S,
         )
-    except requests.RequestException as exc:
-        raise _error(
-            "geocoding_unavailable",
-            "Place search is unavailable right now. Please try again shortly.",
-        ) from exc
-    if response.status_code != 200:
-        raise _error(
-            "geocoding_unavailable",
-            "Place search is unavailable right now. Please try again shortly.",
-        )
+        if response.status_code != 200:
+            raise PlannerError("geocoding_unavailable")
+        results = response.json().get("results") or []
+    except (requests.RequestException, ValueError, AttributeError):
+        raise PlannerError("geocoding_unavailable") from None
+
     places: list[Place] = []
-    for result in response.json().get("results", []):
-        address = result.get("address", {})
-        position = result.get("position", {})
-        label = str(address.get("freeformAddress") or "").strip()
+    for result in results:
+        label = str((result.get("address") or {}).get("freeformAddress") or "").strip()
+        position = result.get("position") or {}
         try:
             if label:
                 places.append(Place(label, float(position["lat"]), float(position["lon"])))

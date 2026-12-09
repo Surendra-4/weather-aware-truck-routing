@@ -1,4 +1,4 @@
-"""Unit conversion helpers."""
+"""Unit conversions."""
 
 from .constants import KG_PER_LB, METERS_PER_MILE
 
@@ -6,11 +6,6 @@ from .constants import KG_PER_LB, METERS_PER_MILE
 def lb_to_kg(pounds: float) -> float:
     """Convert pounds to kilograms."""
     return pounds * KG_PER_LB
-
-
-def kg_to_lb(kilograms: float) -> float:
-    """Convert kilograms to pounds."""
-    return kilograms / KG_PER_LB
 
 
 def meters_to_miles(meters: float) -> float:

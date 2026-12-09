@@ -1,120 +1,145 @@
-"""Geodesic and projection helpers for route geometry."""
+"""Distances, positions along a line, line simplification and map projection."""
 
 from __future__ import annotations
 
 import math
+from bisect import bisect_left
+from collections.abc import Sequence
 
 EARTH_RADIUS_M = 6_371_000.0
 WEB_MERCATOR_RADIUS_M = 6_378_137.0
+MAX_MERCATOR_LAT = 85.05112878
+
+Point = tuple[float, float]  # (latitude, longitude) in degrees
 
 
-def haversine_m(a: tuple[float, float], b: tuple[float, float]) -> float:
-    """Return the great-circle distance between latitude/longitude points."""
-    lat1, lon1 = map(math.radians, a)
-    lat2, lon2 = map(math.radians, b)
+def haversine_m(a: Point, b: Point) -> float:
+    """Return the great-circle distance in metres between two points."""
+    lat1, lon1 = math.radians(a[0]), math.radians(a[1])
+    lat2, lon2 = math.radians(b[0]), math.radians(b[1])
     dlat = lat2 - lat1
     dlon = lon2 - lon1
     h = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
     return 2 * EARTH_RADIUS_M * math.asin(min(1.0, math.sqrt(h)))
 
 
-def cumulative_distances(
-    points: list[tuple[float, float]] | tuple[tuple[float, float], ...],
-) -> list[float]:
-    """Return cumulative great-circle distances for a polyline."""
+def cumulative_distances(points: Sequence[Point]) -> list[float]:
+    """Return the distance in metres from the first point to each point along the line."""
     result = [0.0]
     for previous, point in zip(points, points[1:], strict=False):
         result.append(result[-1] + haversine_m(previous, point))
     return result
 
 
-def position_at_distance(points, cumulative, distance_m: float) -> tuple[float, float]:
-    """Interpolate a latitude/longitude position at a cumulative distance."""
+def position_at_distance(
+    points: Sequence[Point], cumulative: Sequence[float], distance_m: float
+) -> Point:
+    """Return the position a given distance along a line.
+
+    ``cumulative`` is the result of ``cumulative_distances(points)``. Latitude and
+    longitude are interpolated linearly inside the segment that holds the distance.
+    """
     if not points:
         raise ValueError("empty geometry")
     if distance_m <= 0:
         return points[0]
     if distance_m >= cumulative[-1]:
         return points[-1]
-    for i in range(1, len(cumulative)):
-        if cumulative[i] >= distance_m:
-            span = cumulative[i] - cumulative[i - 1]
-            fraction = 0 if span == 0 else (distance_m - cumulative[i - 1]) / span
-            lat = points[i - 1][0] + (points[i][0] - points[i - 1][0]) * fraction
-            lon = points[i - 1][1] + (points[i][1] - points[i - 1][1]) * fraction
-            return lat, lon
-    return points[-1]
-
-
-def _perpendicular_distance(point, start, end) -> float:
-    """Distance from a projected point to a projected line segment."""
-    x, y = point
-    x1, y1 = start
-    x2, y2 = end
-    dx, dy = x2 - x1, y2 - y1
-    if dx == dy == 0:
-        return math.hypot(x - x1, y - y1)
-    t = max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy)))
-    return math.hypot(x - (x1 + t * dx), y - (y1 + t * dy))
-
-
-def simplify_indices(points: list[tuple[float, float]], tolerance_m: float) -> list[int]:
-    """Return kept indices using iterative Douglas–Peucker simplification."""
-    if len(points) <= 2:
-        return list(range(len(points)))
-    mean_lat = math.radians(sum(p[0] for p in points) / len(points))
-    projected = [
-        (
-            EARTH_RADIUS_M * math.radians(lon) * math.cos(mean_lat),
-            EARTH_RADIUS_M * math.radians(lat),
-        )
-        for lat, lon in points
-    ]
-    keep = {0, len(points) - 1}
-    stack = [(0, len(points) - 1)]
-    while stack:
-        start, end = stack.pop()
-        max_distance = tolerance_m
-        index = None
-        for i in range(start + 1, end):
-            distance = _perpendicular_distance(projected[i], projected[start], projected[end])
-            if distance > max_distance:
-                max_distance = distance
-                index = i
-        if index is not None:
-            keep.add(index)
-            stack.append((start, index))
-            stack.append((index, end))
-    return sorted(keep)
-
-
-def mercator_forward(lat: float, lon: float) -> tuple[float, float]:
-    """Project latitude/longitude to Web Mercator metres."""
-    lat = max(-85.05112878, min(85.05112878, lat))
-    return WEB_MERCATOR_RADIUS_M * math.radians(lon), WEB_MERCATOR_RADIUS_M * math.log(
-        math.tan(math.pi / 4 + math.radians(lat) / 2)
+    index = bisect_left(cumulative, distance_m)
+    span = cumulative[index] - cumulative[index - 1]
+    share = 0.0 if span == 0 else (distance_m - cumulative[index - 1]) / span
+    before, after = points[index - 1], points[index]
+    return (
+        before[0] + (after[0] - before[0]) * share,
+        before[1] + (after[1] - before[1]) * share,
     )
 
 
-def mercator_inverse(x: float, y: float) -> tuple[float, float]:
-    """Convert Web Mercator metres to latitude/longitude."""
+def simplify_indices(points: Sequence[Point], tolerance_m: float) -> list[int]:
+    """Return the indices Douglas–Peucker keeps for a tolerance in metres.
+
+    Distances are measured on a flat projection around the line's mean latitude.
+    The search uses an explicit stack, so a long route cannot hit the recursion limit.
+    """
+    count = len(points)
+    if count <= 2:
+        return list(range(count))
+    mean_lat = math.radians(sum(point[0] for point in points) / count)
+    x_scale = EARTH_RADIUS_M * math.cos(mean_lat) * math.pi / 180
+    y_scale = EARTH_RADIUS_M * math.pi / 180
+    xs = [point[1] * x_scale for point in points]
+    ys = [point[0] * y_scale for point in points]
+
+    keep = bytearray(count)
+    keep[0] = keep[-1] = 1
+    limit = tolerance_m * tolerance_m
+    stack = [(0, count - 1)]
+    while stack:
+        start, end = stack.pop()
+        if end - start < 2:
+            continue
+        x1, y1 = xs[start], ys[start]
+        dx, dy = xs[end] - x1, ys[end] - y1
+        length_sq = dx * dx + dy * dy
+        farthest_sq = limit
+        farthest = -1
+        for i in range(start + 1, end):
+            px, py = xs[i] - x1, ys[i] - y1
+            # Squared distance from the point to the segment start-end.
+            along = 0.0 if length_sq == 0 else (px * dx + py * dy) / length_sq
+            if along <= 0:
+                distance_sq = px * px + py * py
+            elif along >= 1:
+                ex, ey = px - dx, py - dy
+                distance_sq = ex * ex + ey * ey
+            else:
+                cross = px * dy - py * dx
+                distance_sq = cross * cross / length_sq
+            if distance_sq > farthest_sq:
+                farthest_sq = distance_sq
+                farthest = i
+        if farthest >= 0:
+            keep[farthest] = 1
+            stack.append((start, farthest))
+            stack.append((farthest, end))
+    return [i for i in range(count) if keep[i]]
+
+
+def simplify_to_limit(
+    points: Sequence[Point], max_points: int, start_tolerance_m: float
+) -> list[int]:
+    """Return kept indices for a line simplified to at most ``max_points`` points.
+
+    The tolerance starts at ``start_tolerance_m`` and doubles until the result
+    fits. Each further pass simplifies the previous result, which is far quicker
+    than starting again from the full line and stays within the doubled tolerance.
+    """
+    tolerance = start_tolerance_m
+    kept = simplify_indices(points, tolerance)
+    while len(kept) > max(2, max_points):
+        tolerance *= 2
+        subset = [points[i] for i in kept]
+        kept = [kept[i] for i in simplify_indices(subset, tolerance)]
+    return kept
+
+
+def mercator_forward(lat: float, lon: float) -> tuple[float, float]:
+    """Project latitude and longitude to Web Mercator metres (x, y)."""
+    lat = max(-MAX_MERCATOR_LAT, min(MAX_MERCATOR_LAT, lat))
+    x = WEB_MERCATOR_RADIUS_M * math.radians(lon)
+    y = WEB_MERCATOR_RADIUS_M * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
+    return x, y
+
+
+def mercator_inverse(x: float, y: float) -> Point:
+    """Convert Web Mercator metres back to (latitude, longitude)."""
     lon = math.degrees(x / WEB_MERCATOR_RADIUS_M)
     lat = math.degrees(2 * math.atan(math.exp(y / WEB_MERCATOR_RADIUS_M)) - math.pi / 2)
     return lat, lon
 
 
-def bbox(
-    points: list[tuple[float, float]] | tuple[tuple[float, float], ...],
-) -> tuple[float, float, float, float]:
-    """Return west, south, east, north for latitude/longitude points."""
-    lats = [p[0] for p in points]
-    lons = [p[1] for p in points]
+def bbox(points: Sequence[Point]) -> tuple[float, float, float, float]:
+    """Return (west, south, east, north) of a set of points."""
+    lats = [point[0] for point in points]
+    lons = [point[1] for point in points]
     return min(lons), min(lats), max(lons), max(lats)
-
-
-# Descriptive aliases used by service code and tests.
-haversine_distance_m = haversine_m
-cumulative_distance_m = cumulative_distances
-douglas_peucker_indices = simplify_indices
-web_mercator_forward = mercator_forward
-web_mercator_inverse = mercator_inverse

@@ -28,14 +28,6 @@ class RiskLevel(IntEnum):
         """Return the API identifier for this level."""
         return _RISK_VALUES[self]
 
-    @classmethod
-    def from_value(cls, value: str) -> RiskLevel:
-        """Parse an API risk identifier."""
-        for level, name in _RISK_VALUES.items():
-            if name == value:
-                return level
-        raise ValueError(f"Unknown risk level: {value}")
-
 
 _RISK_VALUES = {
     RiskLevel.LOW: "low",
@@ -89,7 +81,12 @@ class WeatherSample:
 
 @dataclass(frozen=True)
 class HourlySeries:
-    """Hourly weather values for one coordinate."""
+    """Hourly forecast values for one place.
+
+    ``times`` holds UTC hour timestamps. The other tuples have one value per
+    hour, and any value may be missing (``None``). Rain and showers are kept
+    apart as the weather service sends them and added together when read.
+    """
 
     times: tuple[datetime, ...]
     wind_mph: tuple[float | None, ...]
@@ -98,28 +95,36 @@ class HourlySeries:
     snow_in_hr: tuple[float | None, ...]
     showers_in_hr: tuple[float | None, ...] = ()
 
-    def sample_at(self, hour: datetime) -> WeatherSample:
-        """Apply missing-value rules and sample the matching UTC hour."""
+    def raw_at(self, hour: datetime) -> tuple[float | None, float | None, float, float]:
+        """Return (wind, gust, rain, snow) for an hour, with missing wind left as None.
+
+        Missing rain, showers or snow count as 0. Rain is rain plus showers,
+        rounded only to remove floating-point noise from the sum. An hour that
+        is not in the series, or a series cut short, is ``weather_unavailable``.
+        """
         try:
             index = self.times.index(hour)
-        except ValueError as exc:
+            showers = self.showers_in_hr[index] if self.showers_in_hr else 0
+            rain = round(float(self.rain_in_hr[index] or 0) + float(showers or 0), 4)
+            snow = float(self.snow_in_hr[index] or 0)
+            return self.wind_mph[index], self.gust_mph[index], rain, snow
+        except (ValueError, IndexError) as exc:
             raise PlannerError("weather_unavailable") from exc
-        wind = self.wind_mph[index]
-        gust = self.gust_mph[index]
+
+    def sample_at(self, hour: datetime) -> WeatherSample:
+        """Return the weather used to classify a checkpoint at an hour.
+
+        A missing gust takes the sustained wind and the other way round. With
+        both missing there is nothing to classify: ``weather_unavailable``.
+        """
+        wind, gust, rain, snow = self.raw_at(hour)
         if wind is None and gust is None:
             raise PlannerError("weather_unavailable")
         if wind is None:
             wind = gust
         if gust is None:
             gust = wind
-        rain = self.rain_in_hr[index] or 0
-        showers = self.showers_in_hr[index] if self.showers_in_hr else 0
-        return WeatherSample(
-            wind_mph=float(wind),
-            gust_mph=float(gust),
-            rain_in_hr=round(float(rain) + float(showers or 0), 4),
-            snow_in_hr=float(self.snow_in_hr[index] or 0),
-        )
+        return WeatherSample(float(wind), float(gust), rain, snow)
 
 
 @dataclass(frozen=True)
@@ -208,12 +213,45 @@ class HeatmapGrid:
 
 
 @dataclass(frozen=True)
+class HeatmapSeverity:
+    """Severity of every grid cell for each hour: ``severity[cell][hour]``."""
+
+    start: datetime
+    hours: int
+    times: tuple[datetime, ...]
+    severity: tuple[tuple[float, ...], ...]
+
+
+@dataclass(frozen=True)
+class Sampling:
+    """The interval the driver asked for and the one the plan used."""
+
+    requested_interval_mi: int
+    interval_mi: int
+    total_route_mi: float
+
+    @property
+    def adjusted(self) -> bool:
+        return self.interval_mi != self.requested_interval_mi
+
+
+@dataclass(frozen=True)
+class PlanTimings:
+    """Where the time to build a plan went, in milliseconds."""
+
+    routes_ms: float
+    weather_ms: float
+    compute_ms: float
+
+
+@dataclass(frozen=True)
 class TripPlan:
     """Complete plan result."""
 
     trip: TripRequest
-    sampling: int
+    sampling: Sampling
     routes: tuple[RoutePlan, ...]
     recommendation: Recommendation
     heatmap: HeatmapGrid
     warnings: tuple[str, ...] = ()
+    timings: PlanTimings | None = None

@@ -1,61 +1,59 @@
-"""Photon place suggestion client."""
+"""Photon place suggestions (no key needed)."""
 
 from __future__ import annotations
 
 import requests
 
+from planner.domain.constants import SUGGEST_LIMIT
 from planner.domain.models import Place
 from planner.errors import PlannerError
 
-MESSAGE = "Place search is unavailable right now. Please try again shortly."
+URL = "https://photon.komoot.io/api/"
+TIMEOUT_S = 3
+HEADERS = {"User-Agent": "truck-routing-demo/1.0"}
+# West, south, east, north: North America.
+BBOX = "-168,14,-52,72"
+COUNTRIES = {"US", "CA", "MX"}
 
 
-def suggest(query: str):
-    """Return up to six unique Photon suggestions for a query."""
+def _label(properties: dict) -> str:
+    """Join a place's distinct parts: name (or house number and street), city, state, country."""
+    name = properties.get("name") or " ".join(
+        str(properties[key]).strip() for key in ("housenumber", "street") if properties.get(key)
+    )
+    parts = (name, properties.get("city"), properties.get("state"), properties.get("country"))
+    return ", ".join(
+        dict.fromkeys(str(part).strip() for part in parts if part and str(part).strip())
+    )
+
+
+def suggest(query: str) -> list[Place]:
+    """Return up to six distinct suggestions in North America for a query."""
+    params = {"q": query, "limit": SUGGEST_LIMIT, "lang": "en", "bbox": BBOX}
     try:
-        response = requests.get(
-            "https://photon.komoot.io/api/",
-            params={"q": query, "limit": 6, "lang": "en", "bbox": "-168,14,-52,72"},
-            headers={"User-Agent": "truck-routing-demo/1.0"},
-            timeout=3,
-        )
+        response = requests.get(URL, params=params, headers=HEADERS, timeout=TIMEOUT_S)
         if response.status_code == 400:
-            response = requests.get(
-                "https://photon.komoot.io/api/",
-                params={"q": query, "limit": 6, "lang": "en"},
-                headers={"User-Agent": "truck-routing-demo/1.0"},
-                timeout=3,
-            )
+            # Photon rejected the bounding box: ask without it and filter by country below.
+            del params["bbox"]
+            response = requests.get(URL, params=params, headers=HEADERS, timeout=TIMEOUT_S)
         if response.status_code != 200:
-            raise PlannerError("geocoding_unavailable", MESSAGE)
-        features = response.json().get("features", [])
-        results, labels = [], set()
-        for feature in features:
-            props = feature.get("properties", {})
-            name = props.get("name") or " ".join(
-                str(props.get(k, "")).strip() for k in ("housenumber", "street") if props.get(k)
-            )
-            values = [name, props.get("city"), props.get("state"), props.get("country")]
-            label = ", ".join(
-                dict.fromkeys(
-                    str(value).strip() for value in values if value and str(value).strip()
-                )
-            )
-            coords = feature.get("geometry", {}).get("coordinates", [])
-            if props.get("countrycode") and props["countrycode"].upper() not in {
-                "US",
-                "CA",
-                "MX",
-            }:
-                continue
-            if label and label not in labels and len(coords) == 2:
-                labels.add(label)
-                results.append(Place(label, float(coords[1]), float(coords[0])))
-        return results[:6]
-    except PlannerError:
-        raise
-    except (requests.RequestException, ValueError) as exc:
-        raise PlannerError("geocoding_unavailable", MESSAGE) from exc
+            raise PlannerError("geocoding_unavailable")
+        features = response.json().get("features") or []
+    except (requests.RequestException, ValueError, AttributeError) as error:
+        raise PlannerError("geocoding_unavailable") from error
 
-
-suggest_photon = suggest
+    places: list[Place] = []
+    seen: set[str] = set()
+    for feature in features:
+        properties = feature.get("properties") or {}
+        country = str(properties.get("countrycode") or "").upper()
+        if country and country not in COUNTRIES:
+            continue
+        label = _label(properties)
+        coordinates = (feature.get("geometry") or {}).get("coordinates") or []
+        if not label or label in seen or len(coordinates) != 2:
+            continue
+        seen.add(label)
+        # GeoJSON order is [longitude, latitude].
+        places.append(Place(label, float(coordinates[1]), float(coordinates[0])))
+    return places[:SUGGEST_LIMIT]
