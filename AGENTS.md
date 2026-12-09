@@ -69,6 +69,7 @@
 - Encode Sans is served by the site itself, from `frontend/src/assets/fonts/`, not from Google Fonts.
 - Routes are looked for as soon as both places are chosen (`POST /api/plan/prepare`). The user was told what it costs in TomTom requests and said to keep it (2026-12-09).
 - Place search finds cities in a list the page holds, built from GeoNames; the user approved the download on 2026-12-09.
+- Place search on the server asks TomTom first and Photon second. The user was told it spends TomTom requests and said to keep it (2026-12-09).
 
 **Code rules**
 - All risk, scoring and recommendation logic lives in `backend/planner/domain/` as pure functions with no Django or HTTP imports. Do not copy thresholds into the frontend.
