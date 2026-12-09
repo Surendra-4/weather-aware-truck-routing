@@ -1,4 +1,4 @@
-"""Place suggestions: Photon, the TomTom fallback and the service that picks (PLAN.md M3.2)."""
+"""Place suggestions: TomTom, Photon behind it, and the service that picks (PLAN.md M3.2)."""
 
 import re
 import traceback
@@ -20,7 +20,7 @@ pytestmark = pytest.mark.usefixtures("api", "api_key")
 PHOTON_URL = "https://photon.komoot.io/api/"
 PHOTON_HOST = "photon.komoot.io"
 TOMTOM_HOST = "api.tomtom.com"
-TOMTOM_GEOCODE = re.compile(r"https://api\.tomtom\.com/search/2/geocode/.+\.json")
+TOMTOM_SEARCH = re.compile(r"https://api\.tomtom\.com/search/2/search/.+\.json")
 CHICAGO = Place("Chicago, Illinois, United States", 41.8756, -87.6244)
 DENVER = Place("Denver, CO", 39.7392, -104.9849)
 
@@ -51,7 +51,7 @@ def _tomtom_answers(api, *places: Place) -> None:
         }
         for place in places
     ]
-    api.add(responses.GET, TOMTOM_GEOCODE, json={"results": results})
+    api.add(responses.GET, TOMTOM_SEARCH, json={"results": results})
 
 
 def _fails(api, url, how: str) -> None:
@@ -276,38 +276,99 @@ def test_photon_failure_is_geocoding_unavailable(api, answer):
     assert raised.value.code == "geocoding_unavailable"
 
 
-# ---- TomTom geocoding ----
+# ---- TomTom search as you type ----
 
 
-def test_tomtom_geocode_request_matches_the_plan(api):
+def test_tomtom_search_request_asks_for_places_and_addresses_as_typed(api):
     _tomtom_answers(api, DENVER)
 
-    tomtom.geocode("Denver, CO")
+    tomtom.suggest("Denver, CO")
 
     request = api.calls[0].request
     assert request.method == "GET"
     # The query is part of the path, so its comma and space are percent-encoded.
-    assert request.url.split("?")[0] == (
-        "https://api.tomtom.com/search/2/geocode/Denver%2C%20CO.json"
-    )
-    # No "typeahead": TomTom rejects it on the free geocoding API.
-    assert _query(request) == {"key": KEY, "limit": "5", "countrySet": "US,CA,MX"}
-    assert request.req_kwargs["timeout"] == 5
+    assert request.url.split("?")[0] == "https://api.tomtom.com/search/2/search/Denver%2C%20CO.json"
+    assert _query(request) == {
+        "key": KEY,
+        # The text may be half a word.
+        "typeahead": "true",
+        "limit": "10",
+        "countrySet": "US,CA,MX",
+        # Places, addresses and streets: no shops or sights.
+        "idxSet": "Geo,PAD,Addr,Str",
+    }
+    assert request.req_kwargs["timeout"] == 3
 
 
-def test_tomtom_geocode_results_become_places(api):
-    api.add(responses.GET, TOMTOM_GEOCODE, json=load_fixture("tomtom_geocode.json"))
+def test_tomtom_results_become_places(api):
+    api.add(responses.GET, TOMTOM_SEARCH, json=load_fixture("tomtom_geocode.json"))
 
-    places = tomtom.geocode("denver, co")
+    places = tomtom.suggest("denver, co")
 
     # The fixture's third result has no address text and its fourth no position.
     assert places == [DENVER, Place("Denver, NC", 35.5313, -81.0298)]
 
 
-def test_tomtom_geocode_without_matches_is_an_empty_list(api):
+def _result(label: str, **extra) -> dict:
+    address = {"freeformAddress": label, **extra.pop("address", {})}
+    return {"address": address, "position": {"lat": 40.0, "lon": -90.0}, **extra}
+
+
+def test_a_tomtom_label_ends_with_the_country_when_tomtom_names_it(api):
+    api.add(
+        responses.GET,
+        TOMTOM_SEARCH,
+        json={
+            "results": [
+                _result("Chicago, IL", address={"country": "United States"}),
+                _result("Chicoutimi QC", address={"country": "Canada"}),
+                # Already there: not said twice.
+                _result("Tijuana, Baja California, Mexico", address={"country": "Mexico"}),
+            ]
+        },
+    )
+
+    assert [place.label for place in tomtom.suggest("chi")] == [
+        "Chicago, IL, United States",
+        "Chicoutimi QC, Canada",
+        "Tijuana, Baja California, Mexico",
+    ]
+
+
+@pytest.mark.parametrize(
+    "area",
+    ["Country", "CountrySubdivision", "CountrySecondarySubdivision", "CountryTertiarySubdivision"],
+)
+def test_tomtom_areas_that_are_not_a_place_to_drive_to_are_dropped(api, area):
+    api.add(
+        responses.GET,
+        TOMTOM_SEARCH,
+        json={
+            "results": [
+                _result("Dallas County, IA", entityType=area),
+                _result("Dallas, TX", entityType="Municipality"),
+                _result("100 Main Street, Dallas, TX 75202"),
+            ]
+        },
+    )
+
+    assert [place.label for place in tomtom.suggest("dal")] == [
+        "Dallas, TX",
+        "100 Main Street, Dallas, TX 75202",
+    ]
+
+
+def test_tomtom_keeps_at_most_6_distinct_places(api):
+    many = [Place(f"Springfield {number}", 40.0 + number, -90.0) for number in range(8)]
+    _tomtom_answers(api, many[0], *many)
+
+    assert tomtom.suggest("springfield") == many[:6]
+
+
+def test_tomtom_without_matches_is_an_empty_list(api):
     _tomtom_answers(api)
 
-    assert tomtom.geocode("zzzzzz") == []
+    assert tomtom.suggest("zzzzzz") == []
 
 
 @pytest.mark.parametrize(
@@ -320,80 +381,80 @@ def test_tomtom_geocode_without_matches_is_an_empty_list(api):
         pytest.param({"body": "not json"}, id="not JSON"),
     ],
 )
-def test_tomtom_geocode_failure_is_geocoding_unavailable(api, answer):
-    api.add(responses.GET, TOMTOM_GEOCODE, **answer)
+def test_tomtom_search_failure_is_geocoding_unavailable(api, answer):
+    api.add(responses.GET, TOMTOM_SEARCH, **answer)
 
     with pytest.raises(PlannerError) as raised:
-        tomtom.geocode("denver")
+        tomtom.suggest("denver")
 
     assert raised.value.code == "geocoding_unavailable"
 
 
-def test_tomtom_geocode_error_does_not_carry_the_key(api):
-    leaky = f"Max retries exceeded with url: /search/2/geocode/denver.json?key={KEY}"
-    api.add(responses.GET, TOMTOM_GEOCODE, body=requests.ConnectionError(leaky))
+def test_tomtom_search_error_does_not_carry_the_key(api):
+    leaky = f"Max retries exceeded with url: /search/2/search/denver.json?key={KEY}"
+    api.add(responses.GET, TOMTOM_SEARCH, body=requests.ConnectionError(leaky))
 
     with pytest.raises(PlannerError) as raised:
-        tomtom.geocode("denver")
+        tomtom.suggest("denver")
 
     assert raised.value.__cause__ is None
     assert KEY not in str(raised.value)
     assert KEY not in "".join(traceback.format_exception(raised.value))
 
 
-def test_tomtom_geocode_without_a_key_makes_no_http_call(api, monkeypatch):
+def test_tomtom_search_without_a_key_makes_no_http_call(api, monkeypatch):
     monkeypatch.delenv("TOMTOM_API_KEY")
 
     with pytest.raises(PlannerError) as raised:
-        tomtom.geocode("denver")
+        tomtom.suggest("denver")
 
     assert raised.value.code == "geocoding_unavailable"
     assert len(api.calls) == 0
 
 
-# ---- which provider answers (the table in PLAN.md 9.2) ----
+# ---- which provider answers ----
 
 
-def test_photon_with_results_answers_and_tomtom_is_not_called(api):
-    _photon_answers(api, _chicago_feature())
+def test_tomtom_with_results_answers_and_photon_is_not_called(api):
+    _tomtom_answers(api, DENVER)
+
+    source, places = geocode.suggest("denv")
+
+    assert source == "tomtom"
+    assert places == [DENVER]
+    assert len(_calls(api, TOMTOM_HOST)) == 1
+    assert _calls(api, PHOTON_HOST) == []
+
+
+@pytest.mark.parametrize("tomtom_outcome", ["nothing", "error", "timeout"])
+@pytest.mark.parametrize("photon_features", [[_chicago_feature()], []], ids=["found", "empty"])
+def test_photon_answers_when_tomtom_has_nothing_or_fails(api, tomtom_outcome, photon_features):
+    if tomtom_outcome == "nothing":
+        _tomtom_answers(api)
+    else:
+        _fails(api, TOMTOM_SEARCH, tomtom_outcome)
+    _photon_answers(api, *photon_features)
 
     source, places = geocode.suggest("chica")
 
     assert source == "photon"
-    assert places == [CHICAGO]
+    assert places == ([CHICAGO] if photon_features else [])
     assert len(_calls(api, PHOTON_HOST)) == 1
-    assert _calls(api, TOMTOM_HOST) == []
 
 
-@pytest.mark.parametrize("photon_outcome", ["nothing", "error", "timeout"])
-@pytest.mark.parametrize("tomtom_places", [[DENVER], []], ids=["tomtom results", "tomtom empty"])
-def test_tomtom_answers_when_photon_has_nothing_or_fails(api, photon_outcome, tomtom_places):
-    if photon_outcome == "nothing":
-        _photon_answers(api)
-    else:
-        _fails(api, PHOTON_URL, photon_outcome)
-    _tomtom_answers(api, *tomtom_places)
+@pytest.mark.parametrize("photon_outcome", ["error", "timeout"])
+def test_tomtom_with_nothing_and_photon_failing_is_an_empty_tomtom_answer(api, photon_outcome):
+    _tomtom_answers(api)
+    _fails(api, PHOTON_URL, photon_outcome)
 
-    source, places = geocode.suggest("denver")
-
-    assert source == "tomtom"
-    assert places == tomtom_places
-    assert len(_calls(api, TOMTOM_HOST)) == 1
-
-
-@pytest.mark.parametrize("tomtom_outcome", ["error", "timeout"])
-def test_photon_with_nothing_and_tomtom_failing_is_an_empty_photon_answer(api, tomtom_outcome):
-    _photon_answers(api)
-    _fails(api, TOMTOM_GEOCODE, tomtom_outcome)
-
-    assert geocode.suggest("zzzzzz") == ("photon", [])
+    assert geocode.suggest("zzzzzz") == ("tomtom", [])
 
 
 @pytest.mark.parametrize("photon_outcome", ["error", "timeout"])
 @pytest.mark.parametrize("tomtom_outcome", ["error", "timeout"])
 def test_both_providers_failing_is_geocoding_unavailable(api, photon_outcome, tomtom_outcome):
     _fails(api, PHOTON_URL, photon_outcome)
-    _fails(api, TOMTOM_GEOCODE, tomtom_outcome)
+    _fails(api, TOMTOM_SEARCH, tomtom_outcome)
 
     with pytest.raises(PlannerError) as raised:
         geocode.suggest("chica")
@@ -403,95 +464,85 @@ def test_both_providers_failing_is_geocoding_unavailable(api, photon_outcome, to
     assert len(_calls(api, TOMTOM_HOST)) == 1
 
 
-def test_missing_tomtom_key_still_lets_photon_answer_an_empty_list(api, monkeypatch):
+def test_a_missing_tomtom_key_leaves_the_search_to_photon(api, monkeypatch):
     monkeypatch.delenv("TOMTOM_API_KEY")
-    _photon_answers(api)
+    _photon_answers(api, _chicago_feature())
 
-    assert geocode.suggest("zzzzzz") == ("photon", [])
+    assert geocode.suggest("chica") == ("photon", [CHICAGO])
     assert _calls(api, TOMTOM_HOST) == []
 
 
-def test_tomtom_suggestions_are_capped_at_6(api):
-    _photon_answers(api)
-    many = [Place(f"Springfield {number}", 40.0 + number, -90.0) for number in range(8)]
-    _tomtom_answers(api, *many)
-
-    source, places = geocode.suggest("springfield")
-
-    assert source == "tomtom"
-    assert places == many[:6]
-
-
 def test_providers_are_asked_for_the_trimmed_lower_cased_query(api):
-    _photon_answers(api)
-    _tomtom_answers(api, DENVER)
+    _tomtom_answers(api)
+    _photon_answers(api, _chicago_feature())
 
     geocode.suggest("  Denver, CO ")
 
+    assert "/search/denver%2C%20co.json" in _calls(api, TOMTOM_HOST)[0].request.url
     assert _query(_calls(api, PHOTON_HOST)[0].request)["q"] == "denver, co"
-    assert "/geocode/denver%2C%20co.json" in _calls(api, TOMTOM_HOST)[0].request.url
 
 
 # ---- cache ----
 
 
 def test_a_repeated_query_makes_no_second_http_call(api):
-    _photon_answers(api, _chicago_feature())
+    _tomtom_answers(api, DENVER)
 
-    first = geocode.suggest("chica")
-    second = geocode.suggest("chica")
+    first = geocode.suggest("denv")
+    second = geocode.suggest("denv")
 
     assert second == first
     assert len(api.calls) == 1
 
 
 def test_queries_that_differ_only_in_case_and_spaces_share_the_cache(api):
-    _photon_answers(api, _chicago_feature())
+    _tomtom_answers(api, DENVER)
 
-    first = geocode.suggest("Chica")
-    second = geocode.suggest("  chICA ")
+    first = geocode.suggest("Denv")
+    second = geocode.suggest("  dENV ")
 
     assert second == first
     assert len(api.calls) == 1
 
 
-def test_a_tomtom_answer_is_cached_too(api):
-    _photon_answers(api)
-    _tomtom_answers(api, DENVER)
+def test_a_photon_answer_is_cached_too(api):
+    _tomtom_answers(api)
+    _photon_answers(api, _chicago_feature())
 
-    geocode.suggest("denver")
-    assert geocode.suggest("denver") == ("tomtom", [DENVER])
+    geocode.suggest("chica")
+    assert geocode.suggest("chica") == ("photon", [CHICAGO])
 
     assert len(api.calls) == 2
 
 
 def test_a_different_query_is_asked_again(api):
-    _photon_answers(api, _chicago_feature())
+    _tomtom_answers(api, DENVER)
 
-    geocode.suggest("chica")
-    geocode.suggest("chicag")
+    geocode.suggest("denv")
+    geocode.suggest("denve")
 
-    assert len(_calls(api, PHOTON_HOST)) == 2
+    assert len(_calls(api, TOMTOM_HOST)) == 2
 
 
 def test_an_error_is_not_cached(api):
-    # First both providers fail; then Photon is back.
+    # First both providers fail; then TomTom is back.
+    api.add(responses.GET, TOMTOM_SEARCH, status=500)
     api.add(responses.GET, PHOTON_URL, status=500)
-    api.add(responses.GET, TOMTOM_GEOCODE, status=500)
-    _photon_answers(api, _chicago_feature())
-    with pytest.raises(PlannerError):
-        geocode.suggest("chica")
-
-    source, places = geocode.suggest("chica")
-
-    assert (source, places) == ("photon", [CHICAGO])
-    assert len(_calls(api, PHOTON_HOST)) == 2
-
-
-def test_an_empty_answer_given_while_tomtom_was_failing_is_not_cached(api):
-    _photon_answers(api)
-    api.add(responses.GET, TOMTOM_GEOCODE, status=500)
     _tomtom_answers(api, DENVER)
-    assert geocode.suggest("denver") == ("photon", [])
+    with pytest.raises(PlannerError):
+        geocode.suggest("denv")
 
-    assert geocode.suggest("denver") == ("tomtom", [DENVER])
+    source, places = geocode.suggest("denv")
+
+    assert (source, places) == ("tomtom", [DENVER])
+    assert len(_calls(api, TOMTOM_HOST)) == 2
+
+
+def test_an_empty_answer_given_while_photon_was_failing_is_not_cached(api):
+    _tomtom_answers(api)
+    api.add(responses.GET, PHOTON_URL, status=500)
+    _tomtom_answers(api)
+    _photon_answers(api, _chicago_feature())
+    assert geocode.suggest("chica") == ("tomtom", [])
+
+    assert geocode.suggest("chica") == ("photon", [CHICAGO])

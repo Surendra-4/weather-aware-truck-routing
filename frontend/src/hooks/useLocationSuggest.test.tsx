@@ -38,7 +38,8 @@ async function typing(text: string) {
   hook.rerender(text)
   return hook
 }
-const pause = () => act(() => vi.advanceTimersByTimeAsync(250))
+/** Long enough for the server to be asked, whether or not cities are on offer. */
+const pause = () => act(() => vi.advanceTimersByTimeAsync(700))
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -97,7 +98,8 @@ describe('the server', () => {
     const { result } = await typing('chicago')
     expect(result.current).toEqual({ results: [chicago], loading: true })
 
-    await act(() => vi.advanceTimersByTimeAsync(249))
+    // A city is on offer, so the server is left alone for a longer pause.
+    await act(() => vi.advanceTimersByTimeAsync(699))
     expect(server).not.toHaveBeenCalled()
     await act(() => vi.advanceTimersByTimeAsync(1))
 
@@ -105,6 +107,16 @@ describe('the server', () => {
     expect(server.mock.calls[0][0]).toBe('chicago')
     // The city stays first; what the server found follows it.
     expect(result.current).toEqual({ results: [chicago, wacker], loading: false })
+  })
+
+  it('is asked after a short pause when no city fits the text', async () => {
+    await typing('1600 penn')
+
+    await act(() => vi.advanceTimersByTimeAsync(249))
+    expect(server).not.toHaveBeenCalled()
+    await act(() => vi.advanceTimersByTimeAsync(1))
+
+    expect(server).toHaveBeenCalledTimes(1)
   })
 
   it('is not asked for fewer than three characters', async () => {

@@ -1,4 +1,4 @@
-"""TomTom truck routing and geocoding.
+"""TomTom truck routing and place search.
 
 The API key travels in the query string, so a request URL must never reach a
 log or an error message. Failures are raised as ``PlannerError`` with
@@ -25,6 +25,7 @@ from planner.domain.constants import (
     MAX_ROUTES,
     ROUTE_CACHE_TTL_S,
     SUGGEST_COUNTRIES,
+    SUGGEST_LIMIT,
 )
 from planner.domain.geo import cumulative_distances, haversine_m, position_at_distance
 from planner.domain.models import Place, RawRoute
@@ -36,8 +37,18 @@ logger = logging.getLogger(__name__)
 BASE_URL = "https://api.tomtom.com"
 MAIN_TIMEOUT_S = 30
 FALLBACK_TIMEOUT_S = 15
-GEOCODE_TIMEOUT_S = 5
-GEOCODE_LIMIT = 5
+SEARCH_TIMEOUT_S = 3
+# More than are shown, because areas that cannot be driven to are dropped.
+SEARCH_ASK_FOR = 10
+# What is searched: places, addresses and streets. No shops or sights.
+SEARCH_INDEXES = "Geo,PAD,Addr,Str"
+# A country, a state or a county is a point in the middle of an area, not a destination.
+NOT_DESTINATIONS = {
+    "Country",
+    "CountrySubdivision",
+    "CountrySecondarySubdivision",
+    "CountryTertiarySubdivision",
+}
 # Tried in this order, one route each, when TomTom returns fewer than three routes.
 FALLBACK_OPTIONS: tuple[dict[str, str], ...] = (
     {"avoid": "tollRoads"},
@@ -260,18 +271,25 @@ def fetch_routes(
     return routes
 
 
-def geocode(query: str) -> list[Place]:
-    """Return places matching a search string. Used when Photon cannot answer."""
+def suggest(query: str) -> list[Place]:
+    """Return up to six places for text that may be half typed, best first.
+
+    This is TomTom's search-as-you-type over places and addresses. It ranks a
+    large town above a small one of a similar name, which is what a driver
+    typing "chic" means.
+    """
     key = _api_key("geocoding_unavailable")
     try:
         response = requests.get(
-            f"{BASE_URL}/search/2/geocode/{quote(query, safe='')}.json",
+            f"{BASE_URL}/search/2/search/{quote(query, safe='')}.json",
             params={
                 "key": key,
-                "limit": GEOCODE_LIMIT,
+                "typeahead": "true",
+                "limit": SEARCH_ASK_FOR,
                 "countrySet": ",".join(SUGGEST_COUNTRIES),
+                "idxSet": SEARCH_INDEXES,
             },
-            timeout=GEOCODE_TIMEOUT_S,
+            timeout=SEARCH_TIMEOUT_S,
         )
         if response.status_code != 200:
             raise PlannerError("geocoding_unavailable")
@@ -280,12 +298,20 @@ def geocode(query: str) -> list[Place]:
         raise PlannerError("geocoding_unavailable") from None
 
     places: list[Place] = []
+    seen: set[str] = set()
     for result in results:
-        label = str((result.get("address") or {}).get("freeformAddress") or "").strip()
+        if result.get("entityType") in NOT_DESTINATIONS:
+            continue
+        address = result.get("address") or {}
+        label = str(address.get("freeformAddress") or "").strip()
+        country = str(address.get("country") or "").strip()
+        if label and country and not label.endswith(country):
+            label = f"{label}, {country}"
         position = result.get("position") or {}
         try:
-            if label:
+            if label and label not in seen:
                 places.append(Place(label, float(position["lat"]), float(position["lon"])))
+                seen.add(label)
         except (KeyError, TypeError, ValueError):
             continue
-    return places
+    return places[:SUGGEST_LIMIT]

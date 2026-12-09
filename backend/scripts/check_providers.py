@@ -207,10 +207,17 @@ def check_geocode() -> tuple[bool, str]:
         return False, "TOMTOM_API_KEY is missing"
     started = time.monotonic()
     try:
+        # Half a name, as the app sends it while a driver is typing.
         response = requests.get(
-            f"{TOMTOM}/search/2/geocode/{quote('Denver, CO', safe='')}.json",
+            f"{TOMTOM}/search/2/search/{quote('denv', safe='')}.json",
             timeout=5,
-            params={"key": key, "limit": 5, "countrySet": "US,CA,MX"},
+            params={
+                "key": key,
+                "typeahead": "true",
+                "limit": 10,
+                "countrySet": "US,CA,MX",
+                "idxSet": "Geo,PAD,Addr,Str",
+            },
         )
         body = response.json()
     except (requests.RequestException, ValueError):
