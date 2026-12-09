@@ -10,12 +10,13 @@
     />
     <title>Weather-Aware Truck Routing</title>
     <meta name="theme-color" content="#ffffff" />
-    <!-- One variable font, Encode Sans, covers every width and weight the page uses. It loads beside the stylesheet, so it does not delay first paint. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- One variable font, Encode Sans, covers every width and weight the page uses. The site serves it itself; it is fetched beside the stylesheet, so the first text is already set in it. -->
     <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Encode+Sans:wdth,wght@75..125,400..700&display=swap"
+      rel="preload"
+      href="/src/assets/fonts/encode-sans-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
   </head>
   <body>
