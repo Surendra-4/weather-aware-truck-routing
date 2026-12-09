@@ -139,9 +139,10 @@ export async function planTrip(page: Page): Promise<void> {
     'data-heatmap-points',
     String(planFixture.heatmap.points.length),
   )
-  // The map draws a frame or two after the data arrives. A test may click a route at once.
+  // The map draws a frame or two after the data arrives. A test may click a
+  // route at once. Software rendering on a busy machine can need seconds for it.
   await expect
-    .poll(async () => (await debugState(page)).renderedSelectedFeatures)
+    .poll(async () => (await debugState(page)).renderedSelectedFeatures, { timeout: 20_000 })
     .toBeGreaterThan(0)
 }
 

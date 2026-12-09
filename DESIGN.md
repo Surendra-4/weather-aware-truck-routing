@@ -262,7 +262,7 @@ Circles exist only as map point symbols: the origin pin is a disc and the destin
 - **Style:** paper ground, 1.5px ink border, square, control height, 10px side padding, 1rem at weight 500. The label is a condensed uppercase label 4px above.
 - **Focus:** the global 3px ink outline, offset 2px.
 - **Error:** the border thickens to 3px and a weight-600 message at 0.8125rem sits beneath, in ink. No red.
-- **Suggestions:** a list hung from the field's lower border, 1.5px ink border, rows 9px by 10px separated by soft rules; the active row is inverted.
+- **Suggestions:** a list hung from the field's lower border, 1.5px ink border, rows 9px by 10px separated by soft rules; the active row is inverted. A row sets the place's name at weight 600 and where it is (state, country) in second ink, soft rule on the inverted row, so a list of similar names can be scanned by its first words. A "Searching…" note in second ink sits under the places already found, never in their place.
 
 ### Segmented control (sampling interval)
 Three equal cells inside one 1.5px ink border, divided by 1.5px ink lines, control height, set condensed at 0.875rem. The selected cell is inverted. The radio inputs stay in the tab order; the focused cell takes the 3px outline.
