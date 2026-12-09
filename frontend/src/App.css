@@ -626,7 +626,7 @@
   font-size: 0.75rem;
   font-stretch: var(--condensed);
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   margin-left: auto;
   padding: 2px 6px;
   text-transform: uppercase;
@@ -821,8 +821,7 @@
 
 .checkpoint-wrap tbody tr:focus-visible {
   background: var(--ground);
-  outline-offset: -2px;
-  outline-width: 2px;
+  outline-offset: -3px;
 }
 
 .load-rule {
