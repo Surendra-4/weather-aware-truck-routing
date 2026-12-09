@@ -59,6 +59,8 @@ HEATMAP_START_AHEAD_DAYS = 11
 SUGGEST_MIN_CHARS = 3
 SUGGEST_MAX_CHARS = 120
 SUGGEST_LIMIT = 6
+# Places are suggested in these countries only.
+SUGGEST_COUNTRIES = ("US", "CA", "MX")
 
 # Cache lifetimes in seconds
 WEATHER_CACHE_TTL_S = 1_800

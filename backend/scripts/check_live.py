@@ -39,35 +39,35 @@ def require(condition: bool, message: str) -> None:
         raise CheckFailed(message)
 
 
-def post(base: str, path: str, body: dict) -> tuple[dict, requests.Response, float]:
+def post(
+    base: str, path: str, body: dict, *, may_wait: bool = True
+) -> tuple[dict, requests.Response, float]:
     """Post JSON and return the parsed answer, the response and the seconds it took.
 
     When a provider is busy the API says how long to wait. Like the page, this
     waits that long and asks once more: Open-Meteo allows 600 points a minute,
     and the trips planned here use more than that between them.
     """
-    for attempt in (1, 2):
-        started = time.monotonic()
-        response = requests.post(f"{base}{path}", json=body, timeout=TIMEOUT_S)
-        seconds = time.monotonic() - started
-        try:
-            data = response.json()
-        except ValueError:
-            raise CheckFailed(
-                f"{path}: HTTP {response.status_code} with a body that is not JSON"
-            ) from None
-        if response.status_code == 200:
-            return data, response, seconds
-        error = data.get("error", {}) if isinstance(data, dict) else {}
-        wait_s = error.get("retry_after_s")
-        if attempt == 1 and wait_s and wait_s <= MAX_WAIT_S:
-            print(f"  {error.get('code')}: waiting {wait_s} s as asked, then trying once more")
-            time.sleep(wait_s + 1)
-            continue
+    started = time.monotonic()
+    response = requests.post(f"{base}{path}", json=body, timeout=TIMEOUT_S)
+    seconds = time.monotonic() - started
+    try:
+        data = response.json()
+    except ValueError:
         raise CheckFailed(
-            f"{path}: HTTP {response.status_code} {error.get('code')}: {error.get('message')}"
-        )
-    raise CheckFailed(f"{path}: no answer")
+            f"{path}: HTTP {response.status_code} with a body that is not JSON"
+        ) from None
+    if response.status_code == 200:
+        return data, response, seconds
+    error = data.get("error", {}) if isinstance(data, dict) else {}
+    wait_s = error.get("retry_after_s")
+    if may_wait and wait_s and wait_s <= MAX_WAIT_S:
+        print(f"  {error.get('code')}: waiting {wait_s} s as asked, then trying once more")
+        time.sleep(wait_s + 1)
+        return post(base, path, body, may_wait=False)
+    raise CheckFailed(
+        f"{path}: HTTP {response.status_code} {error.get('code')}: {error.get('message')}"
+    )
 
 
 def check_plan(base: str, origin: str, destination: str, interval: int, load_lb: int) -> dict:

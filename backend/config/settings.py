@@ -10,17 +10,9 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR.parent / ".env")
 
-
-def _as_bool(value: str | None, default: bool = False) -> bool:
-    """Parse the conventional boolean values used by environment settings."""
-    if value is None:
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
-
-
 # Debug is off unless asked for, so a deployment that loses its settings does
 # not start showing debug pages.
-DEBUG = _as_bool(os.getenv("DJANGO_DEBUG"), default=False)
+DEBUG = os.getenv("DJANGO_DEBUG", "").strip().lower() in {"1", "true", "yes", "on"}
 
 # Vercel sets VERCEL=1. A deployment must bring its own secret; a local run may
 # use the fixed development value so that tests need no .env file.
@@ -43,8 +35,6 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
 ]
 
-DATABASES: dict = {}
-
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
@@ -56,7 +46,6 @@ CACHES = {
     }
 }
 
-USE_TZ = True
 TIME_ZONE = "UTC"
 APPEND_SLASH = False
 
@@ -65,7 +54,6 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [],
     "UNAUTHENTICATED_USER": None,
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
-    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "DEFAULT_THROTTLE_RATES": {"plan": "30/min", "heatmap": "30/min", "suggest": "300/min"},
 }
 

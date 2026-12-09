@@ -5,10 +5,10 @@ import re
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
-import responses
 from django.conf import settings
 from django.test import Client
 
+from planner import errors
 from planner.domain.models import (
     Checkpoint,
     HeatmapGrid,
@@ -25,10 +25,9 @@ from planner.domain.models import (
     TripRequest,
     WeatherSample,
 )
-from planner.errors import MESSAGES, PlannerError
-from planner.exceptions import HTTP_STATUS
+from planner.errors import PlannerError
 from planner.services.plan_trip import plan_trip
-from planner.tests.fakes import fake_routes, fake_weather
+from planner.tests.fakes import fake_routes, fake_weather, raising
 from planner.throttles import PlanThrottle
 
 NOW = datetime(2026, 12, 8, 20, 0, tzinfo=UTC)
@@ -70,11 +69,8 @@ ERRORS = {
 }
 
 
-@pytest.fixture(autouse=True)
-def no_network():
-    """Mock every HTTP call, so that no test here can reach a real provider."""
-    with responses.RequestsMock(assert_all_requests_are_fired=False) as mock:
-        yield mock
+# Every HTTP call is mocked, so that no test here can reach a real provider.
+pytestmark = pytest.mark.usefixtures("api")
 
 
 @pytest.fixture(autouse=True)
@@ -127,13 +123,6 @@ def _error(response) -> dict:
     assert set(body) == {"error"}
     assert set(body["error"]) == {"code", "message", "details", "retry_after_s"}
     return body["error"]
-
-
-def _raising(error: Exception):
-    def service(*args, **kwargs):
-        raise error
-
-    return service
 
 
 # ---- POST /api/plan: the response ----
@@ -753,15 +742,15 @@ def test_adjusted_sampling_is_reported_in_sampling_and_not_as_a_warning(monkeypa
 
 
 def test_the_error_table_covers_every_code():
-    assert set(ERRORS) == set(HTTP_STATUS) == set(MESSAGES)
+    assert set(ERRORS) == set(errors.ERRORS)
 
 
-@pytest.mark.parametrize("code", sorted(HTTP_STATUS))
+@pytest.mark.parametrize("code", sorted(errors.ERRORS))
 def test_error_code_has_its_status_and_message(monkeypatch, code):
     status, message = ERRORS[code]
     # Any exception that is not a PlannerError is a bug on our side.
     failure = RuntimeError("boom") if code == "internal_error" else PlannerError(code)
-    monkeypatch.setattr("planner.views.plan_trip", _raising(failure))
+    monkeypatch.setattr("planner.views.plan_trip", raising(failure))
 
     response = _post_plan(_payload())
 
@@ -780,7 +769,7 @@ def test_error_code_has_its_status_and_message(monkeypatch, code):
 )
 def test_retry_after_is_passed_on_to_the_client(monkeypatch, code, seconds):
     monkeypatch.setattr(
-        "planner.views.plan_trip", _raising(PlannerError(code, retry_after_s=seconds))
+        "planner.views.plan_trip", raising(PlannerError(code, retry_after_s=seconds))
     )
 
     response = _post_plan(_payload())
@@ -791,7 +780,7 @@ def test_retry_after_is_passed_on_to_the_client(monkeypatch, code, seconds):
 
 def test_an_unexpected_exception_is_logged_and_tells_the_client_nothing(monkeypatch, caplog):
     monkeypatch.setattr(
-        "planner.views.plan_trip", _raising(RuntimeError("database password is hunter2"))
+        "planner.views.plan_trip", raising(RuntimeError("database password is hunter2"))
     )
 
     with caplog.at_level(logging.ERROR):
@@ -807,7 +796,7 @@ def test_an_unexpected_exception_is_logged_and_tells_the_client_nothing(monkeypa
 
 
 def test_a_planner_error_is_not_logged_as_a_bug(monkeypatch, caplog):
-    monkeypatch.setattr("planner.views.plan_trip", _raising(PlannerError("no_route_found")))
+    monkeypatch.setattr("planner.views.plan_trip", raising(PlannerError("no_route_found")))
 
     with caplog.at_level(logging.ERROR):
         _post_plan(_payload())
@@ -855,6 +844,25 @@ def test_an_unsupported_method_is_method_not_allowed_in_the_error_format(method,
         "details": {},
         "retry_after_s": None,
     }
+
+
+# ---- JSON whatever the client asks for ----
+
+
+def test_a_format_parameter_is_ignored_and_the_answer_is_json():
+    response = Client().get("/api/health", {"format": "xml"})
+
+    assert response.status_code == 200
+    assert response["Content-Type"] == "application/json"
+    assert response.json()["status"] == "ok"
+
+
+def test_an_accept_header_that_excludes_json_still_gets_json():
+    response = Client().get("/api/health", headers={"accept": "text/html"})
+
+    assert response.status_code == 200
+    assert response["Content-Type"] == "application/json"
+    assert response.json()["status"] == "ok"
 
 
 # ---- GET /api/geocode/suggest ----
@@ -926,7 +934,7 @@ def test_suggest_accepts_3_to_120_characters(suggest_service, query):
 
 def test_suggest_answers_502_when_both_providers_failed(monkeypatch):
     monkeypatch.setattr(
-        "planner.views.geocode.suggest", _raising(PlannerError("geocoding_unavailable"))
+        "planner.views.geocode.suggest", raising(PlannerError("geocoding_unavailable"))
     )
 
     response = Client().get("/api/geocode/suggest", {"q": "chic"})

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import time
 from collections.abc import Iterable
@@ -17,8 +18,10 @@ from planner.domain.constants import (
     WEATHER_RETRY_AFTER_DEFAULT_S,
     WEATHER_RETRY_AFTER_MAX_WAIT_S,
 )
-from planner.domain.models import HourlySeries
+from planner.domain.models import HourlySeries, weather_key
 from planner.errors import PlannerError
+
+logger = logging.getLogger(__name__)
 
 DIRECT_BASE = "https://api.open-meteo.com"
 FORECAST_PATH = "/v1/forecast"
@@ -93,6 +96,15 @@ def _decode(response: requests.Response) -> list[HourlySeries]:
     return [_series(item) for item in body]
 
 
+def _ask_directly(params: dict[str, str], failure: str) -> requests.Response:
+    """Send a request the relay failed on to Open-Meteo itself, without the relay key."""
+    logger.warning("The weather relay failed (%s). Asking Open-Meteo directly.", failure)
+    try:
+        return _request("POST", DIRECT_BASE + FORECAST_PATH, params=params, headers={})
+    except requests.RequestException as exc:
+        raise PlannerError("weather_unavailable") from exc
+
+
 def _fetch_chunk(
     base: str,
     points: list[tuple[float, float]],
@@ -105,37 +117,39 @@ def _fetch_chunk(
     relay = base.rstrip("/") != DIRECT_BASE
     headers = {"X-Relay-Key": relay_key} if relay and relay_key else {}
     url = base.rstrip("/") + FORECAST_PATH
+    # How the relay failed, if it did: the name of an exception or an HTTP status.
+    relay_failure = None
     try:
         response = _request("POST", url, params=params, headers=headers)
     except requests.Timeout as exc:
         raise PlannerError("upstream_timeout") from exc
     except requests.RequestException as exc:
-        if relay:
-            try:
-                response = _request("POST", DIRECT_BASE + FORECAST_PATH, params=params, headers={})
-            except requests.RequestException as retry_exc:
-                raise PlannerError("weather_unavailable") from retry_exc
-        else:
+        if not relay:
             raise PlannerError("weather_unavailable") from exc
+        relay_failure = type(exc).__name__
+    else:
+        if response.status_code == 429:
+            retry = _retry_after_s(response)
+            if retry > WEATHER_RETRY_AFTER_MAX_WAIT_S:
+                raise PlannerError("weather_rate_limited", retry_after_s=retry)
+            # A short wait is cheaper for the driver than an error: wait and ask once more.
+            time.sleep(retry)
+            try:
+                response = _request("POST", url, params=params, headers=headers)
+            except requests.RequestException as exc:
+                raise PlannerError("weather_rate_limited", retry_after_s=retry) from exc
+            if response.status_code == 429:
+                raise PlannerError("weather_rate_limited", retry_after_s=_retry_after_s(response))
+        if relay and response.status_code in RELAY_FAILURE_STATUSES:
+            relay_failure = f"HTTP {response.status_code}"
 
-    if response.status_code == 429:
-        retry = _retry_after_s(response)
-        if retry > WEATHER_RETRY_AFTER_MAX_WAIT_S:
-            raise PlannerError("weather_rate_limited", retry_after_s=retry)
-        # A short wait is cheaper for the driver than an error: wait and ask once more.
-        time.sleep(retry)
-        try:
-            response = _request("POST", url, params=params, headers=headers)
-        except requests.RequestException as exc:
-            raise PlannerError("weather_rate_limited", retry_after_s=retry) from exc
+    # The one place that gives up on the relay. The direct request is sent once.
+    # A rate limit it answers with is reported, not waited on: the page shows
+    # the wait and asks again by itself.
+    if relay_failure:
+        response = _ask_directly(params, relay_failure)
         if response.status_code == 429:
             raise PlannerError("weather_rate_limited", retry_after_s=_retry_after_s(response))
-
-    if response.status_code in RELAY_FAILURE_STATUSES and relay:
-        try:
-            response = _request("POST", DIRECT_BASE + FORECAST_PATH, params=params, headers={})
-        except requests.RequestException as exc:
-            raise PlannerError("weather_unavailable") from exc
 
     if response.status_code == 400:
         # Open-Meteo rejected the POST: send the same parameters as a GET, which
@@ -164,19 +178,16 @@ def _fetch_chunk(
 
 
 def fetch_hourly(
-    points: Iterable[tuple[float, float]],
-    start: datetime,
-    end: datetime,
-    *,
-    base_url: str | None = None,
-    relay_key: str | None = None,
+    points: Iterable[tuple[float, float]], start: datetime, end: datetime
 ) -> dict[tuple[float, float], HourlySeries]:
-    """Fetch hourly weather for unique points, consulting successful cache entries."""
-    base = base_url or os.getenv("OPEN_METEO_BASE_URL") or DIRECT_BASE
-    key = relay_key if relay_key is not None else os.getenv("WEATHER_RELAY_KEY")
-    unique = list(
-        dict.fromkeys((round(float(lat), 3), round(float(lon), 3)) for lat, lon in points)
-    )
+    """Fetch hourly weather for unique points, consulting successful cache entries.
+
+    Requests go to the relay at ``OPEN_METEO_BASE_URL`` with ``WEATHER_RELAY_KEY``
+    when that address is set, and to Open-Meteo itself when it is not.
+    """
+    base = os.getenv("OPEN_METEO_BASE_URL") or DIRECT_BASE
+    key = os.getenv("WEATHER_RELAY_KEY")
+    unique = list(dict.fromkeys(weather_key(point) for point in points))
     result: dict[tuple[float, float], HourlySeries] = {}
     missing: list[tuple[float, float]] = []
     for point in unique:

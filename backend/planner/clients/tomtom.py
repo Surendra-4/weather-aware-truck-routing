@@ -16,19 +16,19 @@ from urllib.parse import quote
 import requests
 from django.core.cache import cache
 
+from planner.domain.checkpoints import floor_hour
 from planner.domain.constants import (
     DEPART_AT_MIN_LEAD_MIN,
     DUPLICATE_MATCHES,
     DUPLICATE_SAMPLES,
     DUPLICATE_WITHIN_MI,
-    MAX_GROSS_LB,
     MAX_ROUTES,
     ROUTE_CACHE_TTL_S,
-    TRUCK_TARE_LB,
+    SUGGEST_COUNTRIES,
 )
 from planner.domain.geo import cumulative_distances, haversine_m, position_at_distance
 from planner.domain.models import Place, RawRoute
-from planner.domain.units import lb_to_kg, miles_to_meters
+from planner.domain.units import gross_weight_lb, lb_to_kg, miles_to_meters
 from planner.errors import PlannerError
 
 logger = logging.getLogger(__name__)
@@ -38,7 +38,6 @@ MAIN_TIMEOUT_S = 30
 FALLBACK_TIMEOUT_S = 15
 GEOCODE_TIMEOUT_S = 5
 GEOCODE_LIMIT = 5
-GEOCODE_COUNTRIES = "US,CA,MX"
 # Tried in this order, one route each, when TomTom returns fewer than three routes.
 FALLBACK_OPTIONS: tuple[dict[str, str], ...] = (
     {"avoid": "tollRoads"},
@@ -58,8 +57,8 @@ def _api_key(error_code: str) -> str:
 
 
 def gross_weight_kg(load_lb: float) -> int:
-    """Return the vehicle weight sent to TomTom: cargo plus the empty truck, capped."""
-    return round(lb_to_kg(min(load_lb + TRUCK_TARE_LB, MAX_GROSS_LB)))
+    """Return the vehicle weight sent to TomTom: the loaded truck in whole kilograms."""
+    return round(lb_to_kg(gross_weight_lb(load_lb)))
 
 
 def _progress_knots(
@@ -186,8 +185,11 @@ def _request_routes(
     if response.status_code != 200:
         logger.warning("TomTom routing answered HTTP %s", response.status_code)
         raise PlannerError("routing_unavailable")
-    routes = [_parse_route(item) for item in body.get("routes") or []]
-    return [route for route in routes if route is not None]
+    parsed = [_parse_route(item) for item in body.get("routes") or []]
+    routes = [route for route in parsed if route is not None]
+    if not routes:
+        logger.warning("TomTom routing answered 200 without readable routes")
+    return routes
 
 
 def is_duplicate(first: RawRoute, second: RawRoute) -> bool:
@@ -218,7 +220,7 @@ def fetch_routes(
     requested with other preferences and kept when they are not duplicates; a
     failed request of that kind is skipped and never fails the plan.
     """
-    hour = depart_at.astimezone(UTC).replace(minute=0, second=0, microsecond=0).isoformat()
+    hour = floor_hour(depart_at.astimezone(UTC)).isoformat()
     key = (
         f"route:{origin.lat:.4f},{origin.lon:.4f}:{destination.lat:.4f},{destination.lon:.4f}"
         f":{hour}:{gross_weight_kg(load_lb)}"
@@ -244,7 +246,8 @@ def fetch_routes(
             candidates = _request_routes(
                 *request, alternatives=0, timeout=FALLBACK_TIMEOUT_S, now=now, **options
             )
-        except PlannerError:
+        except PlannerError as error:
+            logger.warning("A TomTom fallback route request failed (%s) and is skipped", error.code)
             continue
         if candidates and not any(is_duplicate(candidates[0], route) for route in routes):
             routes.append(candidates[0])
@@ -262,7 +265,11 @@ def geocode(query: str) -> list[Place]:
     try:
         response = requests.get(
             f"{BASE_URL}/search/2/geocode/{quote(query, safe='')}.json",
-            params={"key": key, "limit": GEOCODE_LIMIT, "countrySet": GEOCODE_COUNTRIES},
+            params={
+                "key": key,
+                "limit": GEOCODE_LIMIT,
+                "countrySet": ",".join(SUGGEST_COUNTRIES),
+            },
             timeout=GEOCODE_TIMEOUT_S,
         )
         if response.status_code != 200:

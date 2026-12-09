@@ -1,9 +1,7 @@
 """Place suggestions: Photon, the TomTom fallback and the service that picks (PLAN.md M3.2)."""
 
-import json
 import re
 import traceback
-from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 import pytest
@@ -14,32 +12,17 @@ from planner.clients import photon, tomtom
 from planner.domain.models import Place
 from planner.errors import PlannerError
 from planner.services import geocode
+from planner.tests.fakes import TOMTOM_KEY as KEY
+from planner.tests.fakes import load_fixture
 
-KEY = "tt-test-key-0123456789abcdef"
+pytestmark = pytest.mark.usefixtures("api", "api_key")
+
 PHOTON_URL = "https://photon.komoot.io/api/"
 PHOTON_HOST = "photon.komoot.io"
 TOMTOM_HOST = "api.tomtom.com"
 TOMTOM_GEOCODE = re.compile(r"https://api\.tomtom\.com/search/2/geocode/.+\.json")
-FIXTURES = Path(__file__).parent / "fixtures"
 CHICAGO = Place("Chicago, Illinois, United States", 41.8756, -87.6244)
 DENVER = Place("Denver, CO", 39.7392, -104.9849)
-
-
-@pytest.fixture(autouse=True)
-def api_key(monkeypatch):
-    """Give the TomTom client a key that is not the real one from ``.env``."""
-    monkeypatch.setenv("TOMTOM_API_KEY", KEY)
-
-
-@pytest.fixture(autouse=True)
-def api():
-    """Mock every HTTP call. A request nothing was registered for cannot reach a provider."""
-    with responses.RequestsMock(assert_all_requests_are_fired=False) as mock:
-        yield mock
-
-
-def _fixture(name: str) -> dict:
-    return json.loads((FIXTURES / name).read_text())
 
 
 def _feature(lon: float = -87.6244, lat: float = 41.8756, **properties) -> dict:
@@ -104,7 +87,7 @@ def test_photon_request_matches_the_plan(api):
 
 
 def test_photon_features_become_labelled_places(api):
-    api.add(responses.GET, PHOTON_URL, json=_fixture("photon_chicago.json"))
+    api.add(responses.GET, PHOTON_URL, json=load_fixture("photon_chicago.json"))
 
     places = photon.suggest("chica")
 
@@ -249,7 +232,7 @@ def test_tomtom_geocode_request_matches_the_plan(api):
 
 
 def test_tomtom_geocode_results_become_places(api):
-    api.add(responses.GET, TOMTOM_GEOCODE, json=_fixture("tomtom_geocode.json"))
+    api.add(responses.GET, TOMTOM_GEOCODE, json=load_fixture("tomtom_geocode.json"))
 
     places = tomtom.geocode("denver, co")
 

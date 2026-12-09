@@ -8,7 +8,7 @@ from django.test import Client
 
 from planner.clients import open_meteo
 from planner.domain.constants import HEATMAP_MAX_CELLS
-from planner.domain.models import HourlySeries
+from planner.domain.models import HourlySeries, weather_key
 from planner.errors import PlannerError
 from planner.services.heatmap import heatmap
 
@@ -29,7 +29,7 @@ def steady_weather(wind=12.0, gust=None, rain=0.0, snow=0.0):
             rain_in_hr=(rain,) * hours,
             snow_in_hr=(snow,) * hours,
         )
-        return {(round(lat, 3), round(lon, 3)): series for lat, lon in points}
+        return {weather_key(point): series for point in points}
 
     return fetch
 
@@ -40,7 +40,7 @@ def hourly_weather(points, start, end):
     times = tuple(start + timedelta(hours=hour) for hour in range(hours))
     wind = tuple(float(hour) for hour in range(hours))
     series = HourlySeries(times, wind, wind, (0.0,) * hours, (0.0,) * hours)
-    return {(round(lat, 3), round(lon, 3)): series for lat, lon in points}
+    return {weather_key(point): series for point in points}
 
 
 # ---- service ----
@@ -146,7 +146,9 @@ def test_a_forecast_that_stops_early_is_weather_unavailable():
 
 
 @responses.activate
-def test_a_second_identical_call_makes_no_http_request():
+def test_a_second_identical_call_makes_no_http_request(monkeypatch):
+    # No relay address: the client asks Open-Meteo itself.
+    monkeypatch.delenv("OPEN_METEO_BASE_URL", raising=False)
     hours = [int((START + timedelta(hours=hour)).timestamp()) for hour in range(49)]
     point = {
         "hourly": {
@@ -160,11 +162,8 @@ def test_a_second_identical_call_makes_no_http_request():
     }
     responses.post("https://api.open-meteo.com/v1/forecast", json=[point, point])
 
-    def fetch(points, start, end):
-        return open_meteo.fetch_hourly(points, start, end, base_url=open_meteo.DIRECT_BASE)
-
-    first = heatmap(START, POINTS, 0, fetch_hourly=fetch)
-    second = heatmap(START, POINTS, 0, fetch_hourly=fetch)
+    first = heatmap(START, POINTS, 0, fetch_hourly=open_meteo.fetch_hourly)
+    second = heatmap(START, POINTS, 0, fetch_hourly=open_meteo.fetch_hourly)
 
     assert len(responses.calls) == 1
     assert first.severity == second.severity

@@ -7,7 +7,7 @@ import pytest
 from planner.domain import constants
 from planner.domain.models import HourlySeries, RiskLevel, Sampling, WeatherSample
 from planner.domain.units import lb_to_kg, meters_to_miles, miles_to_meters
-from planner.errors import MESSAGES, PlannerError, RouteTooLongError
+from planner.errors import ERRORS, PlannerError
 
 HOUR = datetime(2026, 12, 8, 20, tzinfo=UTC)
 
@@ -217,8 +217,8 @@ def test_planner_error_takes_its_message_from_the_code():
     error = PlannerError("no_route_found")
 
     assert error.code == "no_route_found"
-    assert error.message == MESSAGES["no_route_found"]
-    assert str(error) == MESSAGES["no_route_found"]
+    assert (error.status, error.message) == ERRORS["no_route_found"]
+    assert str(error) == error.message
     assert error.retry_after_s is None
     assert error.details == {}
 
@@ -230,13 +230,7 @@ def test_planner_error_keeps_retry_after_and_details():
     assert error.details == {"field": "why"}
 
 
-def test_planner_error_with_an_unknown_code_gets_the_generic_message():
-    assert PlannerError("something_new").message == MESSAGES["internal_error"]
+def test_planner_error_with_an_unknown_code_falls_back_to_internal_error():
+    error = PlannerError("something_new")
 
-
-def test_route_too_long_error_has_its_code_and_message():
-    error = RouteTooLongError()
-
-    assert isinstance(error, PlannerError)
-    assert error.code == "route_too_long"
-    assert error.message == MESSAGES["route_too_long"]
+    assert (error.status, error.message) == ERRORS["internal_error"]

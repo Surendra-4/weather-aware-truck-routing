@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import IntEnum
 
 from ..errors import PlannerError
+from .geo import Point
 
 
 class RiskLevel(IntEnum):
@@ -20,22 +22,17 @@ class RiskLevel(IntEnum):
 
     @property
     def score(self) -> int:
-        """Return the numeric score used by recommendation and heatmap logic."""
+        """Return the level as a number from 0 (Low) to 4 (No Travel).
+
+        It weights the miles in a route's average risk and is the ``score`` the
+        API reports for a checkpoint.
+        """
         return int(self)
 
     @property
     def value(self) -> str:
-        """Return the API identifier for this level."""
-        return _RISK_VALUES[self]
-
-
-_RISK_VALUES = {
-    RiskLevel.LOW: "low",
-    RiskLevel.MODERATE: "moderate",
-    RiskLevel.HIGH: "high",
-    RiskLevel.SEVERE: "severe",
-    RiskLevel.NO_TRAVEL: "no_travel",
-}
+        """Return the API identifier for this level: its name in lower case."""
+        return self.name.lower()
 
 
 @dataclass(frozen=True)
@@ -60,13 +57,17 @@ class TripRequest:
 
 @dataclass(frozen=True)
 class RawRoute:
-    """Provider route geometry and timing data before weather is applied."""
+    """Provider route geometry and timing data before weather is applied.
+
+    ``progress`` holds (metres, seconds) knots along the route, from (0, 0) to
+    (length, duration).
+    """
 
     points: tuple[tuple[float, float], ...]
     length_m: float
     duration_s: float
-    traffic_delay_s: float = 0
-    progress: tuple[tuple[float, float], ...] = ()
+    traffic_delay_s: float
+    progress: tuple[tuple[float, float], ...]
 
 
 @dataclass(frozen=True)
@@ -77,6 +78,11 @@ class WeatherSample:
     gust_mph: float
     rain_in_hr: float
     snow_in_hr: float
+
+    @property
+    def effective_wind_mph(self) -> float:
+        """Return the wind that risk is judged by: the higher of sustained wind and gust."""
+        return max(self.wind_mph, self.gust_mph)
 
 
 @dataclass(frozen=True)
@@ -125,6 +131,24 @@ class HourlySeries:
         if gust is None:
             gust = wind
         return WeatherSample(float(wind), float(gust), rain, snow)
+
+
+# A weather source: given points and the first and last hour, it returns each
+# point's forecast under ``weather_key(point)``.
+FetchHourly = Callable[[list[Point], datetime, datetime], dict[Point, HourlySeries]]
+
+
+def weather_key(point: Point) -> Point:
+    """Return the key a point's forecast is stored under: its position to 3 decimals."""
+    return round(point[0], 3), round(point[1], 3)
+
+
+def forecast_at(weather: dict[Point, HourlySeries], point: Point) -> HourlySeries:
+    """Return the forecast for a point, or raise ``weather_unavailable`` if there is none."""
+    series = weather.get(weather_key(point))
+    if series is None:
+        raise PlannerError("weather_unavailable")
+    return series
 
 
 @dataclass(frozen=True)
@@ -253,5 +277,5 @@ class TripPlan:
     routes: tuple[RoutePlan, ...]
     recommendation: Recommendation
     heatmap: HeatmapGrid
-    warnings: tuple[str, ...] = ()
-    timings: PlanTimings | None = None
+    warnings: tuple[str, ...]
+    timings: PlanTimings

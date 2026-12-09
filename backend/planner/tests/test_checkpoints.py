@@ -15,7 +15,7 @@ from planner.domain.checkpoints import (
 )
 from planner.domain.geo import cumulative_distances
 from planner.domain.units import miles_to_meters
-from planner.errors import PlannerError, RouteTooLongError
+from planner.errors import PlannerError
 
 HOUR_S = 3_600
 # A 120-mile route: the first 60 miles take two hours, the last 60 take one.
@@ -92,10 +92,9 @@ def test_choose_interval(route_miles, requested, expected):
 
 @pytest.mark.parametrize("requested", [10, 25, 50])
 def test_routes_too_long_for_any_interval_raise_route_too_long(requested):
-    with pytest.raises(RouteTooLongError) as raised:
+    with pytest.raises(PlannerError) as raised:
         choose_interval([6_500] * 3, requested)
 
-    assert isinstance(raised.value, PlannerError)
     assert raised.value.code == "route_too_long"
 
 
@@ -163,10 +162,6 @@ def test_eta_with_two_knots_is_constant_speed():
     assert eta_offset_s(progress, 100) == pytest.approx(2 * HOUR_S)
 
 
-def test_eta_without_progress_is_zero():
-    assert eta_offset_s((), 40) == 0.0
-
-
 # ---- trip length ----
 
 
@@ -175,7 +170,7 @@ def test_a_route_of_exactly_96_hours_is_allowed():
 
 
 def test_a_route_over_96_hours_raises_route_too_long():
-    with pytest.raises(RouteTooLongError) as raised:
+    with pytest.raises(PlannerError) as raised:
         validate_duration(96 * HOUR_S + 1)
 
     assert raised.value.code == "route_too_long"

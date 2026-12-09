@@ -5,7 +5,6 @@ import logging
 import re
 import traceback
 from datetime import UTC, datetime, timedelta, timezone
-from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 import pytest
@@ -16,8 +15,11 @@ from planner.clients import tomtom
 from planner.domain.geo import cumulative_distances
 from planner.domain.models import Place, RawRoute
 from planner.errors import PlannerError
+from planner.tests.fakes import TOMTOM_KEY as KEY
+from planner.tests.fakes import load_fixture
 
-KEY = "tt-test-key-0123456789abcdef"
+pytestmark = pytest.mark.usefixtures("api", "api_key")
+
 NOW = datetime(2026, 12, 8, 18, 0, tzinfo=UTC)
 DEPART = datetime(2026, 12, 8, 20, 0, tzinfo=UTC)
 ORIGIN = Place("Chicago, IL", 41.8756, -87.6244)
@@ -26,29 +28,11 @@ ROUTE_URL = (
     "https://api.tomtom.com/routing/1/calculateRoute/41.87560,-87.62440:39.73920,-104.98490/json"
 )
 ANY_ROUTE_URL = re.compile(r"https://api\.tomtom\.com/routing/1/calculateRoute/.+/json")
-FIXTURES = Path(__file__).parent / "fixtures"
 # What a real ``requests`` error says: it quotes the URL, and the URL holds the key.
 LEAKY_TEXT = (
     "HTTPSConnectionPool(host='api.tomtom.com', port=443): Max retries exceeded with url: "
     f"/routing/1/calculateRoute/41.87560,-87.62440:39.73920,-104.98490/json?key={KEY}"
 )
-
-
-@pytest.fixture(autouse=True)
-def api_key(monkeypatch):
-    """Give the client a key that is not the real one from ``.env``."""
-    monkeypatch.setenv("TOMTOM_API_KEY", KEY)
-
-
-@pytest.fixture(autouse=True)
-def api():
-    """Mock every HTTP call. A request nothing was registered for cannot reach TomTom."""
-    with responses.RequestsMock(assert_all_requests_are_fired=False) as mock:
-        yield mock
-
-
-def _fixture(name: str) -> dict:
-    return json.loads((FIXTURES / name).read_text())
 
 
 def _line(lat: float, count: int = 21) -> list[tuple[float, float]]:
@@ -265,7 +249,7 @@ def test_vehicle_weight_is_cargo_plus_the_truck_capped_at_80000_lb(load_lb, kilo
 
 
 def test_three_route_response_parses_into_three_raw_routes(api):
-    api.add(responses.GET, ROUTE_URL, json=_fixture("tomtom_three_routes.json"))
+    api.add(responses.GET, ROUTE_URL, json=load_fixture("tomtom_three_routes.json"))
 
     routes = _fetch()
 
@@ -571,7 +555,7 @@ def test_candidates_with_no_route_or_a_rate_limit_leave_the_routes_that_exist(ap
 @pytest.mark.parametrize(
     ("answer", "code"),
     [
-        pytest.param((400, _fixture("tomtom_no_route.json")), "no_route_found", id="no route"),
+        pytest.param((400, load_fixture("tomtom_no_route.json")), "no_route_found", id="no route"),
         pytest.param(_error(400, "MAP_MATCHING_FAILURE"), "no_route_found", id="map matching"),
         pytest.param(_error(200, "NO_ROUTE_FOUND"), "no_route_found", id="no route with 200"),
         pytest.param(_error(429), "routing_rate_limited", id="429"),
@@ -775,7 +759,8 @@ def test_a_failed_request_is_not_cached(api):
 
 def _raw(points) -> RawRoute:
     length_m = cumulative_distances(points)[-1]
-    return RawRoute(tuple(points), length_m, length_m / 25)
+    duration_s = length_m / 25
+    return RawRoute(tuple(points), length_m, duration_s, 0, ((0.0, 0.0), (length_m, duration_s)))
 
 
 def _bumped(lat: float, *vertices: int) -> list[tuple[float, float]]:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 
 from django.core.cache import cache
 
@@ -10,6 +11,8 @@ from planner.clients import photon, tomtom
 from planner.domain.constants import SUGGEST_CACHE_TTL_S, SUGGEST_LIMIT
 from planner.domain.models import Place
 from planner.errors import PlannerError
+
+logger = logging.getLogger(__name__)
 
 
 def suggest(query: str) -> tuple[str, list[Place]]:
@@ -30,7 +33,8 @@ def suggest(query: str) -> tuple[str, list[Place]]:
     photon_failed = False
     try:
         places = photon.suggest(normalized)
-    except PlannerError:
+    except PlannerError as error:
+        logger.warning("Photon place search failed (%s). Asking TomTom.", error.code)
         places = []
         photon_failed = True
     if places:
@@ -38,9 +42,13 @@ def suggest(query: str) -> tuple[str, list[Place]]:
     else:
         try:
             result = ("tomtom", tomtom.geocode(normalized)[:SUGGEST_LIMIT])
-        except PlannerError:
+        except PlannerError as error:
             if photon_failed:
                 raise
+            logger.warning(
+                "TomTom place search failed (%s) after Photon found nothing. Answering no places.",
+                error.code,
+            )
             return "photon", []
     cache.set(key, result, SUGGEST_CACHE_TTL_S)
     return result

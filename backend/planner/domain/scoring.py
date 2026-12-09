@@ -5,9 +5,11 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
 
+from .checkpoints import line_scale, positions_at_miles
 from .constants import METERS_PER_MILE
-from .geo import Point, position_at_distance
+from .geo import Point
 from .models import Checkpoint, RiskLevel, RouteSummary, Segment
+from .units import meters_to_miles
 
 
 def stretches(checkpoints: Sequence[Checkpoint], distance_mi: float) -> list[tuple[float, float]]:
@@ -56,28 +58,24 @@ def build_segments(
     length_m: float,
     kept: Sequence[int],
     checkpoints: Sequence[Checkpoint],
-    distance_mi: float,
 ) -> tuple[Segment, ...]:
     """Return the route as coloured segments, one per run of equal risk level.
 
+    ``length_m`` is the route's length as the routing service reports it, and
     ``kept`` holds the indices of the simplified geometry. A segment's line is
     the exact position at its start mile, the simplified points that lie
     strictly inside it, and the exact position at its end mile. Neighbouring
     segments therefore share their boundary point and join without a gap.
+    Coordinates are (longitude, latitude).
     """
-    measured = cumulative[-1]
-    scale = measured / length_m if length_m and measured else 1.0
-    to_miles = 1 / (METERS_PER_MILE * scale) if scale else 0.0
+    # The mile each kept point stands at, in the routing service's miles.
+    to_miles = 1 / (METERS_PER_MILE * line_scale(cumulative, length_m))
     kept_miles = [cumulative[i] * to_miles for i in kept]
-
-    def at_mile(mile: float) -> tuple[float, float]:
-        lat, lon = position_at_distance(points, cumulative, mile * METERS_PER_MILE * scale)
-        return lon, lat
 
     # Merge neighbouring stretches that share a level.
     runs: list[tuple[RiskLevel, float, float]] = []
     for checkpoint, (start, end) in zip(
-        checkpoints, stretches(checkpoints, distance_mi), strict=True
+        checkpoints, stretches(checkpoints, meters_to_miles(length_m)), strict=True
     ):
         level = checkpoint.risk.level
         if runs and runs[-1][0] == level:
@@ -92,6 +90,7 @@ def build_segments(
     for level, start, end in runs:
         first = bisect_right(kept_miles, start + edge)
         last = bisect_left(kept_miles, end - edge)
-        inside = [(points[i][1], points[i][0]) for i in kept[first:last]]
-        segments.append(Segment(level, start, end, (at_mile(start), *inside, at_mile(end))))
+        from_point, to_point = positions_at_miles(points, cumulative, length_m, (start, end))
+        line = (from_point, *(points[i] for i in kept[first:last]), to_point)
+        segments.append(Segment(level, start, end, tuple((lon, lat) for lat, lon in line)))
     return tuple(segments)

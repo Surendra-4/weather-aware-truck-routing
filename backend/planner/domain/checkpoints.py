@@ -6,7 +6,7 @@ import math
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
-from ..errors import RouteTooLongError
+from ..errors import PlannerError
 from .constants import (
     ALLOWED_INTERVALS_MI,
     MAX_INTERVALS_PER_PLAN,
@@ -29,7 +29,7 @@ def choose_interval(route_miles: Sequence[float], requested: int) -> int:
         needed = sum(math.ceil(miles / interval) for miles in route_miles)
         if needed <= MAX_INTERVALS_PER_PLAN:
             return interval
-    raise RouteTooLongError()
+    raise PlannerError("route_too_long")
 
 
 def checkpoint_miles(distance_miles: float, interval_miles: int) -> list[float]:
@@ -49,20 +49,26 @@ def checkpoint_miles(distance_miles: float, interval_miles: int) -> list[float]:
     return miles
 
 
+def line_scale(cumulative: Sequence[float], length_m: float) -> float:
+    """Return the metres the line itself measures for each metre the routing service reports.
+
+    ``cumulative`` is the line's own measured distance at each point and
+    ``length_m`` the length the service reports. Mile markers are counted in the
+    service's miles, so a distance along the route is multiplied by this scale
+    before it is looked up on the line.
+    """
+    measured = cumulative[-1]
+    return measured / length_m if length_m and measured else 1.0
+
+
 def positions_at_miles(
     points: Sequence[Point],
     cumulative: Sequence[float],
     length_m: float,
     miles: Sequence[float],
 ) -> list[Point]:
-    """Return the position on a route at each mile.
-
-    ``cumulative`` is the line's own measured distance at each point. It is
-    scaled so that its total equals ``length_m``, the length the routing service
-    reports, because mile markers are counted in the service's miles.
-    """
-    measured = cumulative[-1]
-    scale = measured / length_m if length_m and measured else 1.0
+    """Return the position on a route at each mile, counted in the routing service's miles."""
+    scale = line_scale(cumulative, length_m)
     return [
         position_at_distance(points, cumulative, mile * METERS_PER_MILE * scale) for mile in miles
     ]
@@ -75,8 +81,6 @@ def eta_offset_s(progress: Sequence[tuple[float, float]], mile: float) -> float:
     routing service, starting at (0, 0) and ending at (length, duration). The
     time between two knots is interpolated in a straight line.
     """
-    if not progress:
-        return 0.0
     distance_m = mile * METERS_PER_MILE
     if distance_m <= progress[0][0]:
         return progress[0][1]
@@ -90,7 +94,7 @@ def eta_offset_s(progress: Sequence[tuple[float, float]], mile: float) -> float:
 def validate_duration(duration_s: float) -> None:
     """Reject a route that takes longer than the supported trip window."""
     if duration_s > MAX_TRIP_HOURS * 3600:
-        raise RouteTooLongError()
+        raise PlannerError("route_too_long")
 
 
 def round_up_hour(value: datetime) -> datetime:
@@ -99,7 +103,7 @@ def round_up_hour(value: datetime) -> datetime:
     Hourly rain, snow and gust values cover the hour that ends at their
     timestamp, so the hour that contains an ETA is the one stamped at its end.
     """
-    floored = value.replace(minute=0, second=0, microsecond=0)
+    floored = floor_hour(value)
     return floored if floored == value else floored + timedelta(hours=1)
 
 
